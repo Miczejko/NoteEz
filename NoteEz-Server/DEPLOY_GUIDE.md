@@ -105,20 +105,29 @@ pochodzą z bieżącego commitu, więc jeśli wiesz, że jest inaczej, zrób raz
 
 Skrypt celowo **nie** robi migracji (w obrazie nie ma `dotnet-ef`). Gdy zobaczysz `ZABLOKOWANO ... migracja`:
 
-1. Wdróż kod: `<repo>/scripts/deploy-backend.sh --force`.
-2. Zastosuj migrację (komenda z wcześniejszego wdrożenia; **sprawdź nazwę sieci przez `docker network ls`** - ma postać `<katalog>_web`):
+1. **Kopia bazy przed migracją** (dane osobowe: uprawnienia `600`, nie do repozytorium):
+   ```
+   mkdir -p ~/backups && chmod 700 ~/backups
+   docker exec noteez-postgres pg_dump -U noteez -d noteez -Fc > ~/backups/noteez-przed-migracja-$(date +%F-%H%M).dump
+   chmod 600 ~/backups/*.dump; ls -lh ~/backups
+   ```
+2. Sprawdź, które migracje baza już ma (jeśli lista zawiera wszystkie z `NoteEz-Server/NoteEz-Server/Migrations/`, migracja nie jest potrzebna):
+   ```
+   docker exec noteez-postgres psql -U noteez -d noteez -c 'select "MigrationId" from "__EFMigrationsHistory" order by 1'
+   ```
+3. Zastosuj migrację. **Wpisz komendę jako jedną linię** (wieloliniowa wklejona z backslashami potrafi dostać spację i Docker
+   zinterpretuje `src` jako nazwę obrazu: `Unable to find image 'src:latest'`). Sprawdź nazwę sieci: `docker network ls` (ma postać `<katalog>_web`):
    ```
    cd <repo>/NoteEz-Server
    export $(grep -v '^#' .env.prod | xargs)
-   docker run --rm --network noteez-server_web -v $(pwd)/..:/src -w /src/NoteEz-Server/NoteEz-Server \
-     mcr.microsoft.com/dotnet/sdk:8.0 bash -c \
-     "dotnet tool install --global dotnet-ef --version 8.0.28 && export PATH=\"\$PATH:/root/.dotnet/tools\" && \
-      dotnet ef database update --connection 'Host=postgres;Port=5432;Database=noteez;Username=noteez;Password=$POSTGRES_PASSWORD;'"
+   docker run --rm --network noteez-server_web -v "$(pwd)/..:/src" -w /src/NoteEz-Server/NoteEz-Server mcr.microsoft.com/dotnet/sdk:8.0 bash -c "dotnet tool install --global dotnet-ef --version 8.0.28 && export PATH=\"\$PATH:/root/.dotnet/tools\" && dotnet ef database update --connection 'Host=postgres;Port=5432;Database=noteez;Username=noteez;Password=$POSTGRES_PASSWORD;'"
    ```
-3. Sprawdź: `<repo>/scripts/deploy-backend.sh --status`.
+   Pierwsze uruchomienie pobiera obraz SDK i pakiety, więc na ARM zajmuje kilka minut.
+4. Wdróż kod: `<repo>/scripts/deploy-backend.sh --force`, potem `<repo>/scripts/deploy-backend.sh --status`.
 
-Przed nową migracją zrób kopię bazy. Dotychczasowa historia migracji była raz wygenerowana od zera (jedna `InitialCreate`), więc
-nie ruszaj jej, tylko dodawaj nowe migracje przyrostowo.
+**Kolejność:** migracje typu `CreateTable`/`CreateIndex` (dodające, bez `Drop`/`Rename`/zmiany kolumn) stosuj **przed** wdrożeniem kodu:
+stary kod ignoruje nowe tabele, a nowy ich potrzebuje. Migracje usuwające lub zmieniające kolumny wymagają osobnego planu.
+Dotychczasowa historia migracji była raz wygenerowana od zera (`InitialCreate`), więc jej nie ruszaj, tylko dodawaj nowe migracje przyrostowo.
 
 ## 7. Ręczny powrót do starszej wersji
 
