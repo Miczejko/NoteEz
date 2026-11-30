@@ -22,6 +22,9 @@ builder.Services.AddControllers()
         // Ensure proper JSON serialization with camelCase naming
         options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
         options.JsonSerializerOptions.WriteIndented = false;
+        // Pozwala DTO-om z polami enum (np. CreateBudgetEntryRequest.Type) przyjmowac/zwracac
+        // nazwy ("Expense") zamiast liczb - bez tego System.Text.Json oczekuje wartosci numerycznej.
+        options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
     });
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
@@ -91,6 +94,8 @@ builder.Services.AddScoped<DevicePairingService>();
 builder.Services.AddHttpClient<EmailService>();
 builder.Services.AddScoped<GroupService>();
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<BudgetService>();
+builder.Services.AddScoped<ReceiptScanService>();
 builder.Services.AddSignalR();
 builder.Services.AddHttpClient<TurnstileService>();
 builder.Services.AddSingleton(sp =>
@@ -149,6 +154,18 @@ builder.Services.AddRateLimiter(options =>
         return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(10),
+            QueueLimit = 0
+        });
+    });
+
+    options.AddPolicy("scan-receipt", httpContext =>
+    {
+        var partitionKey = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
             Window = TimeSpan.FromMinutes(10),
             QueueLimit = 0
         });
