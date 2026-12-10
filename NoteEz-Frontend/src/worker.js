@@ -12,6 +12,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url)
 
+    // SignalR hub (negotiate + WebSocket upgrade). Return the upstream response
+    // as-is: rebuilding a 101 Switching Protocols response would drop the socket.
+    if (url.pathname.startsWith('/hubs/')) {
+      return fetch(new Request(API_ORIGIN + url.pathname + url.search, request))
+    }
+
     if (url.pathname.startsWith('/api/')) {
       const upstreamUrl = API_ORIGIN + url.pathname + url.search
       const upstreamResponse = await fetch(new Request(upstreamUrl, request))
