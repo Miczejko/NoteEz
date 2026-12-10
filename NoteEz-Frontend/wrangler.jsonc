@@ -8,6 +8,8 @@
     // katalog wyjsciowy "vite build" - Cloudflare Workers serwuje z niego statyczne pliki
     "directory": "./dist",
     "binding": "ASSETS",
+    // te sciezki zawsze ida przez workera (proxy do API), nigdy do statycznych plikow / fallbacku SPA
+    "run_worker_first": ["/api/*", "/hubs/*"],
     // bez tego odswiezenie strony na /notes albo /account daloby 404 - router uzywa
     // createWebHistory (ladne URL-e), wiec kazda nieznaleziona sciezka musi trafic do index.html
     "not_found_handling": "single-page-application"
