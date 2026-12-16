@@ -109,7 +109,12 @@ async function handleAddScannedItems() {
 const now = new Date()
 const viewYear = ref(now.getFullYear())
 const viewMonth = ref(now.getMonth() + 1) // 1-12
-const showAllTime = ref(false)
+
+// 'month' - nawigacja miesiacami, 'all' - caly czas, 'custom' - rowny zakres dat z inputow ponizej.
+const rangeMode = ref('month')
+const customFrom = ref('')
+const customTo = ref('')
+const customRangeEditing = ref(true)
 
 const MONTH_NAMES = [
   'Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec',
@@ -122,9 +127,12 @@ function pad(n) {
   return String(n).padStart(2, '0')
 }
 
-// Zakres dat dla wybranego miesiaca (undefined gdy "Wszystkie" - wtedy backend nie filtruje).
+// Zakres dat w zaleznosci od trybu (undefined od/do gdy "Wszystkie" - wtedy backend nie filtruje).
 const monthRange = computed(() => {
-  if (showAllTime.value) return { from: undefined, to: undefined }
+  if (rangeMode.value === 'custom') {
+    return { from: customFrom.value || undefined, to: customTo.value || undefined }
+  }
+  if (rangeMode.value === 'all') return { from: undefined, to: undefined }
   const from = `${viewYear.value}-${pad(viewMonth.value)}-01`
   const lastDay = new Date(viewYear.value, viewMonth.value, 0).getDate()
   const to = `${viewYear.value}-${pad(viewMonth.value)}-${pad(lastDay)}`
@@ -152,7 +160,25 @@ function nextMonth() {
 function goToCurrentMonth() {
   viewYear.value = now.getFullYear()
   viewMonth.value = now.getMonth() + 1
-  showAllTime.value = false
+  rangeMode.value = 'month'
+}
+
+function setRangeMode(mode) {
+  rangeMode.value = mode
+  if (mode === 'custom' && !(customFrom.value && customTo.value)) customRangeEditing.value = true
+}
+
+const listMode = ref('entries') // 'entries' | 'recurring'
+
+function applyCustomRange() {
+  if (!customFrom.value || !customTo.value) return
+  rangeMode.value = 'custom'
+  customRangeEditing.value = false
+  loadMonthData()
+}
+
+function editCustomRange() {
+  customRangeEditing.value = true
 }
 
 const showAddForm = ref(false)
@@ -223,8 +249,38 @@ watch(groupId, () => {
   filterCategoryId.value = ''
 })
 
+// Kolor kategorii liczony z hasha jej ID (zamiast trzymania w bazie) - ten sam kolor
+// za kazdym razem dla danej kategorii, rozny dla roznych kategorii, bez konfiguracji.
+function colorForCategory(categoryId) {
+  let hash = 0
+  for (let i = 0; i < categoryId.length; i++) {
+    hash = (hash * 31 + categoryId.charCodeAt(i)) | 0
+  }
+  const hue = Math.abs(hash) % 360
+  return `hsl(${hue}, 62%, 52%)`
+}
+
+const categoryBreakdown = computed(() => {
+  if (!budgetStore.stats) return []
+  const totalExpense = budgetStore.stats.totalExpense
+  if (!totalExpense) return []
+
+  return budgetStore.stats.byCategory
+    .filter((c) => c.totalExpense > 0)
+    .map((c) => {
+      return {
+        categoryId: c.categoryId,
+        name: c.categoryName,
+        expense: c.totalExpense,
+        percent: (c.totalExpense / totalExpense) * 100,
+        color: colorForCategory(c.categoryId),
+      }
+    })
+    .sort((a, b) => b.expense - a.expense)
+})
+
 watch(groupId, loadAll)
-watch([viewYear, viewMonth, showAllTime], loadMonthData)
+watch([viewYear, viewMonth, rangeMode], loadMonthData)
 
 function openAddForm() {
   pendingRecurringId.value = null
@@ -413,15 +469,37 @@ function formatDate(dateStr) {
         </div>
       </div>
 
-      <div class="month-nav">
-        <button class="btn btn-ghost btn-sm" :disabled="showAllTime" @click="prevMonth" aria-label="Poprzedni miesiąc">‹</button>
-        <button class="btn btn-ghost btn-sm month-label" @click="goToCurrentMonth">
-          {{ showAllTime ? 'Wszystkie miesiące' : monthLabel }}
+      <div class="range-bar">
+        <div class="range-switch">
+          <button class="range-switch-btn" :class="{ active: rangeMode === 'month' }" @click="setRangeMode('month')">Miesiąc</button>
+          <button class="range-switch-btn" :class="{ active: rangeMode === 'all' }" @click="setRangeMode('all')">Wszystkie</button>
+          <button class="range-switch-btn" :class="{ active: rangeMode === 'custom' }" @click="setRangeMode('custom')">Zakres</button>
+        </div>
+
+        <div v-if="rangeMode === 'month'" class="month-nav">
+          <button class="btn btn-ghost btn-sm" @click="prevMonth" aria-label="Poprzedni miesiąc">‹</button>
+          <button class="btn btn-ghost btn-sm month-label" @click="goToCurrentMonth">{{ monthLabel }}</button>
+          <button class="btn btn-ghost btn-sm" @click="nextMonth" aria-label="Następny miesiąc">›</button>
+        </div>
+      </div>
+
+      <div v-if="rangeMode === 'custom' && customRangeEditing" class="custom-range card">
+        <div class="custom-range-field">
+          <label for="budget-range-from">Od</label>
+          <input id="budget-range-from" v-model="customFrom" type="date" class="input-field" />
+        </div>
+        <div class="custom-range-field">
+          <label for="budget-range-to">Do</label>
+          <input id="budget-range-to" v-model="customTo" type="date" class="input-field" />
+        </div>
+        <button class="btn btn-accent btn-sm" :disabled="!customFrom || !customTo" @click="applyCustomRange">
+          Pokaż
         </button>
-        <button class="btn btn-ghost btn-sm" :disabled="showAllTime" @click="nextMonth" aria-label="Następny miesiąc">›</button>
-        <button class="btn btn-ghost btn-sm all-time-toggle" @click="showAllTime = !showAllTime">
-          {{ showAllTime ? 'Pokaż miesiąc' : 'Wszystkie' }}
-        </button>
+      </div>
+
+      <div v-else-if="rangeMode === 'custom'" class="custom-range-summary">
+        <span>{{ formatDate(customFrom) }} - {{ formatDate(customTo) }}</span>
+        <button class="btn btn-ghost btn-sm" @click="editCustomRange" aria-label="Edytuj zakres dat">Edytuj</button>
       </div>
 
       <div v-if="budgetStore.dueSoon.length" class="due-soon-list">
@@ -448,6 +526,21 @@ function formatDate(dateStr) {
           <span class="stat-value" :class="budgetStore.stats.balance >= 0 ? 'income' : 'expense'">
             {{ formatAmount(budgetStore.stats.balance, 'PLN') }}
           </span>
+        </div>
+      </div>
+
+      <div v-if="categoryBreakdown.length" class="card category-summary">
+        <h3 class="category-summary-title">Wydatki wg kategorii</h3>
+        <div v-for="c in categoryBreakdown" :key="c.categoryId" class="category-row">
+          <div class="category-row-header">
+            <span class="category-dot" :style="{ backgroundColor: c.color }"></span>
+            <span class="category-name">{{ c.name }}</span>
+            <span class="category-amount">{{ formatAmount(c.expense, 'PLN') }}</span>
+            <span class="category-percent">{{ c.percent.toFixed(0) }}%</span>
+          </div>
+          <div class="category-bar-track">
+            <div class="category-bar-fill" :style="{ width: c.percent + '%', backgroundColor: c.color }"></div>
+          </div>
         </div>
       </div>
 
@@ -485,51 +578,54 @@ function formatDate(dateStr) {
         </button>
       </div>
 
-      <div v-if="budgetStore.categories.length" class="category-filter">
-        <label for="budget-category-filter">Kategoria:</label>
-        <select id="budget-category-filter" v-model="filterCategoryId" class="input-field">
-          <option value="">Wszystkie</option>
-          <option v-for="c in budgetStore.categories" :key="c.id" :value="c.id">{{ c.name }}</option>
-        </select>
-        <span v-if="filterCategoryId" class="filter-summary">
-          {{ filteredEntries.length }} wpisów, bilans:
-          <strong :class="filteredBalance >= 0 ? 'income' : 'expense'">{{ formatAmount(filteredBalance, 'PLN') }}</strong>
-        </span>
+      <div class="list-tabs">
+        <button class="list-tab-btn" :class="{ active: listMode === 'entries' }" @click="listMode = 'entries'">Wpisy</button>
+        <button class="list-tab-btn" :class="{ active: listMode === 'recurring' }" @click="listMode = 'recurring'">Cykliczne</button>
+        <button v-if="listMode === 'recurring'" class="btn btn-ghost btn-sm list-tabs-action" @click="showRecurringForm = !showRecurringForm">
+          {{ showRecurringForm ? 'Anuluj' : '+ Dodaj cykliczny' }}
+        </button>
       </div>
 
-      <div v-if="budgetStore.loading" class="state-msg">Ładowanie…</div>
-      <div v-else-if="budgetStore.error" class="state-msg error-msg">{{ budgetStore.error }}</div>
-      <div v-else-if="!budgetStore.entries.length" class="empty-state card">
-        <p>Brak wpisów. Dodaj pierwszy przychód lub wydatek.</p>
-      </div>
-      <div v-else-if="!filteredEntries.length" class="empty-state card">
-        <p>Brak wpisów w tej kategorii.</p>
-      </div>
-      <ul v-else class="entries-list">
-        <li v-for="entry in filteredEntries" :key="entry.id" class="entry-row card">
-          <div class="entry-main">
-            <span class="entry-category">{{ entry.categoryName }}</span>
-            <span v-if="entry.description" class="entry-desc">{{ entry.description }}</span>
-            <span v-if="groupId" class="entry-author">dodane przez: {{ entry.createdByUsername }}</span>
-          </div>
-          <div class="entry-side">
-            <span class="entry-date">{{ formatDate(entry.date) }}</span>
-            <span class="entry-amount" :class="entry.type === 'Income' ? 'income' : 'expense'">
-              {{ entry.type === 'Income' ? '+' : '-' }}{{ formatAmount(entry.amount, entry.currency) }}
-            </span>
-            <button class="btn btn-ghost btn-sm" @click="handleDelete(entry.id)">Usuń</button>
-          </div>
-        </li>
-      </ul>
-
-      <div class="recurring-section">
-        <div class="page-header">
-          <h2>Cykliczne wydatki i przychody</h2>
-          <button class="btn btn-ghost btn-sm" @click="showRecurringForm = !showRecurringForm">
-            {{ showRecurringForm ? 'Anuluj' : '+ Dodaj cykliczny' }}
-          </button>
+      <template v-if="listMode === 'entries'">
+        <div v-if="budgetStore.categories.length" class="category-filter">
+          <label for="budget-category-filter">Kategoria:</label>
+          <select id="budget-category-filter" v-model="filterCategoryId" class="input-field">
+            <option value="">Wszystkie</option>
+            <option v-for="c in budgetStore.categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </select>
+          <span v-if="filterCategoryId" class="filter-summary">
+            {{ filteredEntries.length }} wpisów, bilans:
+            <strong :class="filteredBalance >= 0 ? 'income' : 'expense'">{{ formatAmount(filteredBalance, 'PLN') }}</strong>
+          </span>
         </div>
 
+        <div v-if="budgetStore.loading" class="state-msg">Ładowanie…</div>
+        <div v-else-if="budgetStore.error" class="state-msg error-msg">{{ budgetStore.error }}</div>
+        <div v-else-if="!budgetStore.entries.length" class="empty-state card">
+          <p>Brak wpisów. Dodaj pierwszy przychód lub wydatek.</p>
+        </div>
+        <div v-else-if="!filteredEntries.length" class="empty-state card">
+          <p>Brak wpisów w tej kategorii.</p>
+        </div>
+        <ul v-else class="entries-list">
+          <li v-for="entry in filteredEntries" :key="entry.id" class="entry-row card">
+            <div class="entry-main">
+              <span class="entry-category">{{ entry.categoryName }}</span>
+              <span v-if="entry.description" class="entry-desc">{{ entry.description }}</span>
+              <span v-if="groupId" class="entry-author">dodane przez: {{ entry.createdByUsername }}</span>
+            </div>
+            <div class="entry-side">
+              <span class="entry-date">{{ formatDate(entry.date) }}</span>
+              <span class="entry-amount" :class="entry.type === 'Income' ? 'income' : 'expense'">
+                {{ entry.type === 'Income' ? '+' : '-' }}{{ formatAmount(entry.amount, entry.currency) }}
+              </span>
+              <button class="btn btn-ghost btn-sm" @click="handleDelete(entry.id)">Usuń</button>
+            </div>
+          </li>
+        </ul>
+      </template>
+
+      <template v-else>
         <div v-if="showRecurringForm" class="add-form card">
           <div class="form-row">
             <select v-model="recurringForm.type" class="input-field">
@@ -579,7 +675,7 @@ function formatDate(dateStr) {
             </div>
           </li>
         </ul>
-      </div>
+      </template>
     </div>
   </AppLayout>
 </template>
@@ -679,6 +775,43 @@ function formatDate(dateStr) {
   font-size: 0.9rem;
 }
 
+.range-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.range-switch {
+  display: inline-flex;
+  padding: 0.25rem;
+  gap: 0.25rem;
+  background: var(--color-surface-muted, rgba(0, 0, 0, 0.04));
+  border-radius: 0.625rem;
+}
+
+.range-switch-btn {
+  border: none;
+  background: transparent;
+  padding: 0.375rem 0.875rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.range-switch-btn:hover {
+  color: var(--color-text);
+}
+
+.range-switch-btn.active {
+  background: var(--color-surface, #fff);
+  color: var(--color-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
 .month-nav {
   display: flex;
   align-items: center;
@@ -691,10 +824,64 @@ function formatDate(dateStr) {
   text-align: center;
 }
 
-.all-time-toggle {
-  margin-left: auto;
-  font-size: 0.8125rem;
+.custom-range {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 1rem 1.25rem;
+}
+
+.custom-range-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.custom-range-field label {
+  font-size: 0.75rem;
   color: var(--color-text-muted);
+}
+
+.custom-range-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.list-tabs {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  border-bottom: 1px solid var(--color-border, rgba(0, 0, 0, 0.08));
+  margin-top: 0.5rem;
+}
+
+.list-tab-btn {
+  border: none;
+  background: transparent;
+  padding: 0.625rem 0.125rem;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.list-tab-btn:hover {
+  color: var(--color-text);
+}
+
+.list-tab-btn.active {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+}
+
+.list-tabs-action {
+  margin-left: auto;
 }
 
 .due-soon-list {
@@ -717,18 +904,6 @@ function formatDate(dateStr) {
   font-size: 0.8125rem;
   color: var(--color-text-muted);
   margin: 0;
-}
-
-.recurring-section {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  margin-top: 1rem;
-}
-
-.recurring-section h2 {
-  font-size: 1.125rem;
-  color: var(--color-primary);
 }
 
 .stats-row {
@@ -760,6 +935,70 @@ function formatDate(dateStr) {
 
 .expense {
   color: #c0554a;
+}
+
+.category-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1.25rem;
+}
+
+.category-summary-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  margin: 0;
+}
+
+.category-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.category-row-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.category-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.category-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-amount {
+  color: var(--color-text-muted);
+}
+
+.category-percent {
+  font-weight: 600;
+  min-width: 2.5rem;
+  text-align: right;
+}
+
+.category-bar-track {
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--color-border, rgba(0, 0, 0, 0.08));
+  overflow: hidden;
+}
+
+.category-bar-fill {
+  height: 100%;
+  border-radius: 999px;
 }
 
 .add-form {
