@@ -137,6 +137,68 @@ defineProps({
       <path d="M6 8a4 4 0 0 1 8 0c0 3.5 1.2 4.5 1.2 4.5H4.8S6 11.5 6 8Z" />
       <path d="M8.5 15a1.5 1.5 0 0 0 3 0" />
     </template>
+    <template v-else-if="name === 'shopping-cart'">
+      <path d="M3 4h2l1.6 9.5a2 2 0 0 0 2 1.7h6a2 2 0 0 0 2-1.6L18 7H6" />
+      <circle cx="8.5" cy="17" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="14.5" cy="17" r="1.3" fill="currentColor" stroke="none" />
+    </template>
+    <template v-else-if="name === 'home'">
+      <path d="M4 10 10 4l6 6" />
+      <path d="M5.5 8.5V16h9V8.5" />
+    </template>
+    <template v-else-if="name === 'car'">
+      <path d="M4 13 5 8.5a1.6 1.6 0 0 1 1.5-1h7a1.6 1.6 0 0 1 1.5 1L16 13" />
+      <rect x="3" y="13" width="14" height="3.5" rx="1" />
+      <circle cx="6.5" cy="16.5" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="13.5" cy="16.5" r="1.3" fill="currentColor" stroke="none" />
+    </template>
+    <template v-else-if="name === 'food'">
+      <path d="M6 3v6a1.5 1.5 0 0 0 3 0V3M7.5 9v8" />
+      <path d="M13 3c-1 .3-1.5 1.5-1.5 3s.5 2.7 1.5 3v8" />
+    </template>
+    <template v-else-if="name === 'heart'">
+      <path d="M10 16.5 4.3 11a3.5 3.5 0 0 1 5-5l.7.8.7-.8a3.5 3.5 0 0 1 5 5Z" />
+    </template>
+    <template v-else-if="name === 'gift'">
+      <rect x="4" y="8.5" width="12" height="8" rx="1" />
+      <path d="M4 8.5h12M10 8.5v8" />
+      <path d="M10 8.5c-2 0-3.5-1.5-3-3s2.5-1.5 3 .5c.5-2 2.5-1.5 3-.5s-1 3-3 3Z" />
+    </template>
+    <template v-else-if="name === 'plane'">
+      <path d="M17 3 3 9.5l5.5 2L12 17l1.5-5.5L17 3Z" />
+      <path d="M8.5 11.5 12 8" />
+    </template>
+    <template v-else-if="name === 'book'">
+      <path d="M10 5c-1.5-1-4-1.3-6-.7v10.4c2-.6 4.5-.3 6 .7 1.5-1 4-1.3 6-.7V4.3c-2-.6-4.5-.3-6 .7Z" />
+      <path d="M10 5v10.7" />
+    </template>
+    <template v-else-if="name === 'paw'">
+      <circle cx="6.5" cy="7.5" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="9.5" cy="5.5" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="13" cy="5.8" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="8.5" r="1.3" fill="currentColor" stroke="none" />
+      <path d="M10.5 10c-3 0-5 2-5 4.2 0 1.6 1.4 2.3 2.8 1.6 1-.5 1.9-.5 2.2-.5.3 0 1.2 0 2.2.5 1.4.7 2.8 0 2.8-1.6 0-2.2-2-4.2-5-4.2Z" />
+    </template>
+    <template v-else-if="name === 'briefcase'">
+      <rect x="3.5" y="7" width="13" height="9" rx="1.5" />
+      <path d="M7.5 7V5.5A1.5 1.5 0 0 1 9 4h2a1.5 1.5 0 0 1 1.5 1.5V7" />
+      <path d="M3.5 11h13" />
+    </template>
+    <template v-else-if="name === 'piggy-bank'">
+      <path d="M5 10c0-2.8 2.5-5 5.5-5 2.3 0 4.2 1.3 5 3.2l1.5-.3-.3 2-1 .5c0 2.8-2.5 5-5.2 5-.6 0-1.1-.1-1.6-.3L7.5 17l-1.3-1.3.7-1.3C5.7 13.5 5 11.9 5 10Z" />
+      <circle cx="13" cy="9" r="0.8" fill="currentColor" stroke="none" />
+    </template>
+    <template v-else-if="name === 'repeat'">
+      <path d="M5 8a5 5 0 0 1 8.5-3.5M15 12a5 5 0 0 1-8.5 3.5" />
+      <path d="M13 2.5V5h2.5M7 17.5V15H4.5" />
+    </template>
+    <template v-else-if="name === 'phone'">
+      <rect x="6.5" y="3" width="7" height="14" rx="1.5" />
+      <path d="M9 14.5h2" />
+    </template>
+    <template v-else-if="name === 'bolt'">
+      <path d="M11 3 5 11h4l-1 6 6-9h-4Z" />
+    </template>
   </svg>
 </template>
 

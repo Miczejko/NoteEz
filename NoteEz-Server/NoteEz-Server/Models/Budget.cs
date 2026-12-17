@@ -111,7 +111,8 @@ namespace NoteEz_Server.Models
         string Name,
         [StringLength(50)]
         string? Icon,
-        [RegularExpression(@"^#[0-9a-fA-F]{6}$")]
+        // Pusty string = brak jawnego koloru, frontend liczy wtedy kolor z hasha ID kategorii.
+        [RegularExpression(@"^(#[0-9a-fA-F]{6})?$")]
         string? Color,
         Guid? GroupId);
 
@@ -120,7 +121,8 @@ namespace NoteEz_Server.Models
         string Name,
         [StringLength(50)]
         string? Icon,
-        [RegularExpression(@"^#[0-9a-fA-F]{6}$")]
+        // null = nie zmieniaj koloru, "" = wroc do automatycznego (z hasha), hex = kolor jawny.
+        [RegularExpression(@"^(#[0-9a-fA-F]{6})?$")]
         string? Color);
 
     public record CreateBudgetEntryRequest(

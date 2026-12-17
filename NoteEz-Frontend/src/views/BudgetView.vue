@@ -4,6 +4,15 @@ import { useRoute } from 'vue-router'
 import { useBudgetStore } from '../stores/budget'
 import { useGroupsStore } from '../stores/groups'
 import AppLayout from '../components/AppLayout.vue'
+import ToolbarIcon from '../components/ToolbarIcon.vue'
+
+// "tag" to wartosc domyslna nadawana przez backend, gdy kategoria nie ma wybranej ikony
+// (BudgetService.CreateCategoryAsync) - traktujemy ja jako sentinel "brak ikony, pokaz kropke koloru".
+const NO_ICON = 'tag'
+const CATEGORY_ICONS = [
+  'shopping-cart', 'home', 'car', 'food', 'heart', 'gift', 'plane', 'book',
+  'paw', 'briefcase', 'piggy-bank', 'repeat', 'phone', 'bolt', 'wallet', 'bell',
+]
 
 const route = useRoute()
 const budgetStore = useBudgetStore()
@@ -256,15 +265,50 @@ watch(groupId, () => {
   filterCategoryId.value = ''
 })
 
-// Kolor kategorii liczony z hasha jej ID (zamiast trzymania w bazie) - ten sam kolor
-// za kazdym razem dla danej kategorii, rozny dla roznych kategorii, bez konfiguracji.
-function colorForCategory(categoryId) {
+// Kolor liczony z hasha ID kategorii - uzywany jako fallback, gdy BudgetCategory.Color
+// jest pustym stringiem (sentinel "kolor automatyczny", patrz CreateCategoryAsync w backendzie).
+// Ten sam kolor za kazdym razem dla danej kategorii, rozny dla roznych kategorii, bez konfiguracji.
+function hashColor(categoryId) {
   let hash = 0
   for (let i = 0; i < categoryId.length; i++) {
     hash = (hash * 31 + categoryId.charCodeAt(i)) | 0
   }
   const hue = Math.abs(hash) % 360
   return `hsl(${hue}, 62%, 52%)`
+}
+
+// Kolor jawnie ustawiony w edycji ma pierwszenstwo; pusty string -> kolor z hasha.
+function resolveCategoryColor(category) {
+  if (!category) return '#79c7c5'
+  return category.color || hashColor(category.id)
+}
+
+function colorForCategory(categoryId) {
+  return resolveCategoryColor(budgetStore.categories.find((c) => c.id === categoryId))
+}
+
+function iconForCategory(categoryId) {
+  const category = budgetStore.categories.find((c) => c.id === categoryId)
+  return category?.icon
+}
+
+// "tag" (sentinel braku ikony) i kazda nierozpoznana nazwa -> pokazujemy kropke koloru zamiast ikony.
+function hasIcon(iconName) {
+  return !!iconName && iconName !== NO_ICON && CATEGORY_ICONS.includes(iconName)
+}
+
+// <input type="color"> wymaga zawsze jakiejs wartosci hex, wiec gdy categoryEditForm.color
+// jest pustym stringiem ("automatyczny") pokazujemy w nim aktualny kolor z hasha - ale sam
+// zapis koloru (""} zostaje nietkniety, dopoki uzytkownik faktycznie nie wybierze koloru w pickerze.
+const categoryEditDisplayColor = computed({
+  get: () => categoryEditForm.value.color || hashColor(editingCategoryId.value || ''),
+  set: (val) => {
+    categoryEditForm.value.color = val
+  },
+})
+
+function setCategoryColorAuto() {
+  categoryEditForm.value.color = ''
 }
 
 const categoryBreakdown = computed(() => {
@@ -281,6 +325,7 @@ const categoryBreakdown = computed(() => {
         expense: c.totalExpense,
         percent: (c.totalExpense / totalExpense) * 100,
         color: colorForCategory(c.categoryId),
+        icon: iconForCategory(c.categoryId),
       }
     })
     .sort((a, b) => b.expense - a.expense)
@@ -425,7 +470,7 @@ async function handleDeleteRecurring(id) {
 function openEditCategoryForm(c) {
   editingCategoryId.value = c.id
   categoryActionError.value = null
-  categoryEditForm.value = { name: c.name, icon: c.icon || '', color: c.color || '#79c7c5' }
+  categoryEditForm.value = { name: c.name, icon: c.icon || '', color: c.color || '' }
 }
 
 function closeEditCategoryForm() {
@@ -441,7 +486,9 @@ async function handleUpdateCategory() {
     await budgetStore.updateCategory(editingCategoryId.value, {
       name: categoryEditForm.value.name.trim(),
       icon: categoryEditForm.value.icon || null,
-      color: categoryEditForm.value.color || null,
+      // "" (automatyczny kolor) musi dojsc do backendu jako pusty string, nie null -
+      // null znaczy dla backendu "nie zmieniaj", "" znaczy "wroc do liczonego z hasha".
+      color: categoryEditForm.value.color,
     })
     closeEditCategoryForm()
   } catch (e) {
@@ -617,7 +664,8 @@ function formatDate(dateStr) {
         <h3 class="category-summary-title">Wydatki wg kategorii</h3>
         <div v-for="c in categoryBreakdown" :key="c.categoryId" class="category-row">
           <div class="category-row-header">
-            <span class="category-dot" :style="{ backgroundColor: c.color }"></span>
+            <ToolbarIcon v-if="hasIcon(c.icon)" :name="c.icon" :size="16" :style="{ color: c.color }" />
+            <span v-else class="category-dot" :style="{ backgroundColor: c.color }"></span>
             <span class="category-name">{{ c.name }}</span>
             <span class="category-amount">{{ formatAmount(c.expense, 'PLN') }}</span>
             <span class="category-percent">{{ c.percent.toFixed(0) }}%</span>
@@ -778,10 +826,43 @@ function formatDate(dateStr) {
         <ul v-else class="entries-list">
           <li v-for="c in budgetStore.categories" :key="c.id" class="entry-row card">
             <template v-if="editingCategoryId === c.id">
-              <div class="form-row category-edit-row">
-                <input v-model="categoryEditForm.name" type="text" class="input-field" placeholder="Nazwa" maxlength="50" />
-                <input v-model="categoryEditForm.icon" type="text" class="input-field" placeholder="Ikona (opcjonalnie)" maxlength="50" />
-                <input v-model="categoryEditForm.color" type="color" class="input-field category-color-input" />
+              <div class="category-edit-form">
+                <div class="form-row category-edit-row">
+                  <input v-model="categoryEditForm.name" type="text" class="input-field" placeholder="Nazwa" maxlength="50" />
+                  <span class="input-field category-color-swatch">
+                    <input v-model="categoryEditDisplayColor" type="color" />
+                  </span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    :disabled="!categoryEditForm.color"
+                    title="Wróć do koloru liczonego automatycznie z ID kategorii"
+                    @click="setCategoryColorAuto"
+                  >
+                    Automatyczny
+                  </button>
+                </div>
+                <div class="icon-picker">
+                  <button
+                    type="button"
+                    class="icon-picker-btn"
+                    :class="{ active: !hasIcon(categoryEditForm.icon) }"
+                    title="Brak ikony (kolor)"
+                    @click="categoryEditForm.icon = NO_ICON"
+                  >
+                    <span class="category-dot" :style="{ backgroundColor: categoryEditDisplayColor }"></span>
+                  </button>
+                  <button
+                    v-for="icon in CATEGORY_ICONS"
+                    :key="icon"
+                    type="button"
+                    class="icon-picker-btn"
+                    :class="{ active: categoryEditForm.icon === icon }"
+                    @click="categoryEditForm.icon = icon"
+                  >
+                    <ToolbarIcon :name="icon" :size="16" :style="{ color: categoryEditDisplayColor }" />
+                  </button>
+                </div>
               </div>
               <div class="entry-side">
                 <button class="btn btn-accent btn-sm" :disabled="categorySubmitting === c.id" @click="handleUpdateCategory">
@@ -791,8 +872,9 @@ function formatDate(dateStr) {
               </div>
             </template>
             <template v-else>
-              <div class="entry-main">
-                <span class="category-dot" :style="{ backgroundColor: c.color || '#79c7c5' }"></span>
+              <div class="entry-main category-entry-main">
+                <ToolbarIcon v-if="hasIcon(c.icon)" :name="c.icon" :size="16" :style="{ color: resolveCategoryColor(c) }" />
+                <span v-else class="category-dot" :style="{ backgroundColor: resolveCategoryColor(c) }"></span>
                 <span class="entry-category">{{ c.name }}</span>
               </div>
               <div class="entry-side">
@@ -1200,19 +1282,61 @@ function formatDate(dateStr) {
   text-align: right;
 }
 
+.category-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  flex: 1;
+}
+
 .category-edit-row {
   flex: 1;
 }
 
-.category-color-input {
+.category-color-swatch {
   flex: 0 0 48px;
   min-width: 48px;
   padding: 0.25rem;
+  box-sizing: border-box;
+  display: flex;
 }
 
-.entry-main .category-dot {
-  display: inline-block;
-  margin-right: 0.375rem;
+.category-color-swatch input[type='color'] {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.icon-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.icon-picker-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-border, rgba(0, 0, 0, 0.08));
+  background: transparent;
+  cursor: pointer;
+}
+
+.icon-picker-btn.active {
+  border-color: var(--color-primary);
+  background: var(--color-surface-muted, rgba(0, 0, 0, 0.04));
+}
+
+.category-entry-main {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .empty-state {

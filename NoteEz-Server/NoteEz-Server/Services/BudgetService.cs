@@ -48,7 +48,8 @@ namespace NoteEz_Server.Services
                 UserId = req.GroupId is null ? userId : null,
                 Name = req.Name,
                 Icon = req.Icon ?? "tag",
-                Color = req.Color ?? "#79c7c5"
+                // "" = brak jawnego koloru - frontend policzy go z hasha ID kategorii.
+                Color = req.Color ?? ""
             };
 
             _db.BudgetCategories.Add(category);
