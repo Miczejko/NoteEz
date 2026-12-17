@@ -46,6 +46,30 @@ namespace NoteEz_Server.Controllers
             catch (UnauthorizedAccessException) { return Forbid(); }
         }
 
+        [HttpPut("categories/{id}")]
+        public async Task<IActionResult> UpdateCategory(Guid id, UpdateBudgetCategoryRequest req)
+        {
+            try
+            {
+                return Ok(await _budget.UpdateCategoryAsync(UserId, id, req));
+            }
+            catch (KeyNotFoundException ex) { return NotFound(new { error = ex.Message }); }
+            catch (UnauthorizedAccessException) { return Forbid(); }
+        }
+
+        [HttpDelete("categories/{id}")]
+        public async Task<IActionResult> DeleteCategory(Guid id)
+        {
+            try
+            {
+                await _budget.DeleteCategoryAsync(UserId, id);
+                return NoContent();
+            }
+            catch (KeyNotFoundException ex) { return NotFound(new { error = ex.Message }); }
+            catch (UnauthorizedAccessException) { return Forbid(); }
+            catch (InvalidOperationException ex) { return BadRequest(new { error = ex.Message }); }
+        }
+
         [HttpGet("entries")]
         public async Task<IActionResult> GetEntries(
             [FromQuery] Guid? groupId,
@@ -137,6 +161,18 @@ namespace NoteEz_Server.Controllers
             {
                 var recurring = await _budget.CreateRecurringAsync(UserId, req);
                 return CreatedAtAction(nameof(GetRecurring), new { groupId = req.GroupId }, recurring);
+            }
+            catch (KeyNotFoundException ex) { return NotFound(new { error = ex.Message }); }
+            catch (UnauthorizedAccessException) { return Forbid(); }
+            catch (InvalidOperationException ex) { return BadRequest(new { error = ex.Message }); }
+        }
+
+        [HttpPut("recurring/{id}")]
+        public async Task<IActionResult> UpdateRecurring(Guid id, UpdateRecurringBudgetEntryRequest req)
+        {
+            try
+            {
+                return Ok(await _budget.UpdateRecurringAsync(UserId, id, req));
             }
             catch (KeyNotFoundException ex) { return NotFound(new { error = ex.Message }); }
             catch (UnauthorizedAccessException) { return Forbid(); }

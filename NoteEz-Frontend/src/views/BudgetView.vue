@@ -168,7 +168,7 @@ function setRangeMode(mode) {
   if (mode === 'custom' && !(customFrom.value && customTo.value)) customRangeEditing.value = true
 }
 
-const listMode = ref('entries') // 'entries' | 'recurring'
+const listMode = ref('entries') // 'entries' | 'recurring' | 'categories'
 
 function applyCustomRange() {
   if (!customFrom.value || !customTo.value) return
@@ -196,6 +196,7 @@ const form = ref({
 
 const showRecurringForm = ref(false)
 const recurringSubmitting = ref(false)
+const editingRecurringId = ref(null)
 const recurringForm = ref({
   type: 'Expense',
   categoryName: '',
@@ -204,6 +205,12 @@ const recurringForm = ref({
   frequency: 'Monthly',
   nextDueDate: new Date().toISOString().slice(0, 10),
 })
+
+// Edycja kategorii: edytowany wiersz trzyma wlasna kopie pol, reszta listy pozostaje nietknieta.
+const editingCategoryId = ref(null)
+const categoryEditForm = ref({ name: '', icon: '', color: '' })
+const categorySubmitting = ref(null) // id kategorii w trakcie zapisu/usuwania, do blokady przyciskow
+const categoryActionError = ref(null)
 
 async function loadAll() {
   await Promise.all([
@@ -358,25 +365,102 @@ async function handleCreateRecurring() {
   recurringSubmitting.value = true
   try {
     const categoryId = await resolveCategoryId(recurringForm.value.categoryName)
-    await budgetStore.createRecurring(groupId.value, {
-      categoryId,
-      type: recurringForm.value.type,
-      amount: Number(recurringForm.value.amount),
-      description: recurringForm.value.description || null,
-      frequency: recurringForm.value.frequency,
-      nextDueDate: recurringForm.value.nextDueDate,
-    })
+    if (editingRecurringId.value) {
+      await budgetStore.updateRecurring(editingRecurringId.value, {
+        categoryId,
+        type: recurringForm.value.type,
+        amount: Number(recurringForm.value.amount),
+        description: recurringForm.value.description || null,
+        frequency: recurringForm.value.frequency,
+        nextDueDate: recurringForm.value.nextDueDate,
+        isActive: true,
+      })
+    } else {
+      await budgetStore.createRecurring(groupId.value, {
+        categoryId,
+        type: recurringForm.value.type,
+        amount: Number(recurringForm.value.amount),
+        description: recurringForm.value.description || null,
+        frequency: recurringForm.value.frequency,
+        nextDueDate: recurringForm.value.nextDueDate,
+      })
+    }
     await budgetStore.fetchDueSoon(groupId.value)
-    recurringForm.value.amount = ''
-    recurringForm.value.description = ''
-    showRecurringForm.value = false
+    closeRecurringForm()
   } finally {
     recurringSubmitting.value = false
   }
 }
 
+function openEditRecurringForm(r) {
+  editingRecurringId.value = r.id
+  recurringForm.value = {
+    type: r.type,
+    categoryName: r.categoryName,
+    amount: String(r.amount),
+    description: r.description || '',
+    frequency: r.frequency,
+    nextDueDate: r.nextDueDate,
+  }
+  showRecurringForm.value = true
+}
+
+function closeRecurringForm() {
+  showRecurringForm.value = false
+  editingRecurringId.value = null
+  recurringForm.value = {
+    type: 'Expense',
+    categoryName: '',
+    amount: '',
+    description: '',
+    frequency: 'Monthly',
+    nextDueDate: new Date().toISOString().slice(0, 10),
+  }
+}
+
 async function handleDeleteRecurring(id) {
   await budgetStore.deleteRecurring(id)
+}
+
+function openEditCategoryForm(c) {
+  editingCategoryId.value = c.id
+  categoryActionError.value = null
+  categoryEditForm.value = { name: c.name, icon: c.icon || '', color: c.color || '#79c7c5' }
+}
+
+function closeEditCategoryForm() {
+  editingCategoryId.value = null
+  categoryActionError.value = null
+}
+
+async function handleUpdateCategory() {
+  if (!categoryEditForm.value.name.trim()) return
+  categorySubmitting.value = editingCategoryId.value
+  categoryActionError.value = null
+  try {
+    await budgetStore.updateCategory(editingCategoryId.value, {
+      name: categoryEditForm.value.name.trim(),
+      icon: categoryEditForm.value.icon || null,
+      color: categoryEditForm.value.color || null,
+    })
+    closeEditCategoryForm()
+  } catch (e) {
+    categoryActionError.value = e.response?.data?.error || 'Nie udało się zapisać kategorii.'
+  } finally {
+    categorySubmitting.value = null
+  }
+}
+
+async function handleDeleteCategory(id) {
+  categorySubmitting.value = id
+  categoryActionError.value = null
+  try {
+    await budgetStore.deleteCategory(id)
+  } catch (e) {
+    categoryActionError.value = e.response?.data?.error || 'Nie udało się usunąć kategorii.'
+  } finally {
+    categorySubmitting.value = null
+  }
 }
 
 function formatAmount(amount, currency) {
@@ -581,7 +665,12 @@ function formatDate(dateStr) {
       <div class="list-tabs">
         <button class="list-tab-btn" :class="{ active: listMode === 'entries' }" @click="listMode = 'entries'">Wpisy</button>
         <button class="list-tab-btn" :class="{ active: listMode === 'recurring' }" @click="listMode = 'recurring'">Cykliczne</button>
-        <button v-if="listMode === 'recurring'" class="btn btn-ghost btn-sm list-tabs-action" @click="showRecurringForm = !showRecurringForm">
+        <button class="list-tab-btn" :class="{ active: listMode === 'categories' }" @click="listMode = 'categories'">Kategorie</button>
+        <button
+          v-if="listMode === 'recurring'"
+          class="btn btn-ghost btn-sm list-tabs-action"
+          @click="showRecurringForm ? closeRecurringForm() : (showRecurringForm = true)"
+        >
           {{ showRecurringForm ? 'Anuluj' : '+ Dodaj cykliczny' }}
         </button>
       </div>
@@ -625,8 +714,9 @@ function formatDate(dateStr) {
         </ul>
       </template>
 
-      <template v-else>
+      <template v-else-if="listMode === 'recurring'">
         <div v-if="showRecurringForm" class="add-form card">
+          <p v-if="editingRecurringId" class="recurring-hint">Edytujesz cykliczny wpis.</p>
           <div class="form-row">
             <select v-model="recurringForm.type" class="input-field">
               <option value="Expense">Wydatek</option>
@@ -652,9 +742,11 @@ function formatDate(dateStr) {
           <div class="form-row">
             <input v-model="recurringForm.description" type="text" class="input-field" placeholder="Opis (np. Wypłata, Czynsz)" maxlength="500" />
           </div>
-          <button class="btn btn-accent" :disabled="recurringSubmitting" @click="handleCreateRecurring">
-            {{ recurringSubmitting ? 'Dodawanie…' : 'Dodaj cykliczny wpis' }}
-          </button>
+          <div class="form-row">
+            <button class="btn btn-accent" :disabled="recurringSubmitting" @click="handleCreateRecurring">
+              {{ recurringSubmitting ? 'Zapisywanie…' : editingRecurringId ? 'Zapisz zmiany' : 'Dodaj cykliczny wpis' }}
+            </button>
+          </div>
         </div>
 
         <p v-if="!budgetStore.recurring.length" class="state-msg">Brak cyklicznych wpisów.</p>
@@ -671,8 +763,45 @@ function formatDate(dateStr) {
               <span class="entry-amount" :class="r.type === 'Income' ? 'income' : 'expense'">
                 {{ r.type === 'Income' ? '+' : '-' }}{{ formatAmount(r.amount, r.currency) }}
               </span>
+              <button class="btn btn-ghost btn-sm" @click="openEditRecurringForm(r)">Edytuj</button>
               <button class="btn btn-ghost btn-sm" @click="handleDeleteRecurring(r.id)">Usuń</button>
             </div>
+          </li>
+        </ul>
+      </template>
+
+      <template v-else>
+        <p v-if="categoryActionError" class="state-msg error-msg">{{ categoryActionError }}</p>
+        <p v-if="!budgetStore.categories.length" class="state-msg">
+          Brak kategorii. Pojawią się tu automatycznie po dodaniu pierwszego wpisu.
+        </p>
+        <ul v-else class="entries-list">
+          <li v-for="c in budgetStore.categories" :key="c.id" class="entry-row card">
+            <template v-if="editingCategoryId === c.id">
+              <div class="form-row category-edit-row">
+                <input v-model="categoryEditForm.name" type="text" class="input-field" placeholder="Nazwa" maxlength="50" />
+                <input v-model="categoryEditForm.icon" type="text" class="input-field" placeholder="Ikona (opcjonalnie)" maxlength="50" />
+                <input v-model="categoryEditForm.color" type="color" class="input-field category-color-input" />
+              </div>
+              <div class="entry-side">
+                <button class="btn btn-accent btn-sm" :disabled="categorySubmitting === c.id" @click="handleUpdateCategory">
+                  Zapisz
+                </button>
+                <button class="btn btn-ghost btn-sm" @click="closeEditCategoryForm">Anuluj</button>
+              </div>
+            </template>
+            <template v-else>
+              <div class="entry-main">
+                <span class="category-dot" :style="{ backgroundColor: c.color || '#79c7c5' }"></span>
+                <span class="entry-category">{{ c.name }}</span>
+              </div>
+              <div class="entry-side">
+                <button class="btn btn-ghost btn-sm" @click="openEditCategoryForm(c)">Edytuj</button>
+                <button class="btn btn-ghost btn-sm" :disabled="categorySubmitting === c.id" @click="handleDeleteCategory(c.id)">
+                  Usuń
+                </button>
+              </div>
+            </template>
           </li>
         </ul>
       </template>
@@ -1069,6 +1198,21 @@ function formatDate(dateStr) {
   font-weight: 700;
   min-width: 90px;
   text-align: right;
+}
+
+.category-edit-row {
+  flex: 1;
+}
+
+.category-color-input {
+  flex: 0 0 48px;
+  min-width: 48px;
+  padding: 0.25rem;
+}
+
+.entry-main .category-dot {
+  display: inline-block;
+  margin-right: 0.375rem;
 }
 
 .empty-state {

@@ -115,6 +115,14 @@ namespace NoteEz_Server.Models
         string? Color,
         Guid? GroupId);
 
+    public record UpdateBudgetCategoryRequest(
+        [Required, StringLength(50, MinimumLength = 1)]
+        string Name,
+        [StringLength(50)]
+        string? Icon,
+        [RegularExpression(@"^#[0-9a-fA-F]{6}$")]
+        string? Color);
+
     public record CreateBudgetEntryRequest(
         Guid? GroupId,
         [Required]
@@ -143,6 +151,23 @@ namespace NoteEz_Server.Models
         string? Description,
         [Required]
         DateOnly Date);
+
+    public record UpdateRecurringBudgetEntryRequest(
+        [Required]
+        Guid CategoryId,
+        [Required]
+        BudgetEntryType Type,
+        [Range(0.01, 100_000_000)]
+        decimal Amount,
+        [StringLength(3, MinimumLength = 3)]
+        string? Currency,
+        [StringLength(500)]
+        string? Description,
+        [Required]
+        RecurringFrequency Frequency,
+        [Required]
+        DateOnly NextDueDate,
+        bool IsActive);
 
     public record CreateRecurringBudgetEntryRequest(
         Guid? GroupId,
