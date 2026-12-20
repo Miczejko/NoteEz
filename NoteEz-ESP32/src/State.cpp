@@ -15,7 +15,7 @@ int listScrollRow = 0;
 
 unsigned long lastActivityMillis = 0;
 
-Screen currentScreen = SCREEN_LIST;
+Screen currentScreen = SCREEN_HOME;
 
 TimerPhase timerPhase = TIMER_SETUP;
 int timerMinutes = TIMER_DEFAULT_MINUTES;
