@@ -53,18 +53,11 @@
 // ale po fabrycznym resecie/pierwszej konfiguracji urzadzenie od razu laczy sie z produkcja.
 #define DEFAULT_API_HOST "noteez.online"
 
-// przycisk "Odśwież" w lewym górnym rogu (ekran listy)
-#define REFRESH_BTN_X 0
+// przycisk "Odśwież" w prawym górnym rogu (ekran listy; po lewej jest "Wstecz" do panelu)
+#define REFRESH_BTN_X 260
 #define REFRESH_BTN_Y 0
 #define REFRESH_BTN_W 60
 #define REFRESH_BTN_H 32
-
-// przycisk "Timer" w prawym gornym rogu (ekran listy) - dawne miejsce przycisku "Reset",
-// ktory przeniesiony zostal w mniej eksponowane miejsce (patrz RESET_BTN_* nizej)
-#define TIMER_BTN_X 260
-#define TIMER_BTN_Y 0
-#define TIMER_BTN_W 60
-#define TIMER_BTN_H 32
 
 // przycisk "Wstecz" w lewym górnym rogu (ekran szczegółów notatki / timera)
 #define BACK_BTN_X 0
@@ -139,6 +132,17 @@
 #define DRAW_STATUS_Y (DRAW_AREA_Y + DRAW_AREA_H)
 #define DRAW_STATUS_H 12
 
+// ---- panel glowny (HomeScreen): siatka kafelkow 3x2 ----
+#define HOME_GRID_TOP 40
+#define HOME_GRID_MARGIN 8
+#define HOME_TILE_GAP 8
+#define HOME_TILE_H 74
+#define HOME_COLS 3
+#define HOME_ROWS 2
+
+// ---- ekran temperatury (ClimateScreen) ----
+#define CLIMATE_REFRESH_MS 5000 // co ile odczytujemy SHT40 i przerysowujemy wartosci
+
 #define MAX_NOTES 20
 
 #define LIST_START_Y 54
@@ -171,12 +175,6 @@
 #define WEATHER_FORECAST_DAYS 4 // dzisiaj + 3 dni w przod
 #define WEATHER_HOURS_PER_DAY 24
 #define MAX_WEATHER_ENTRIES (WEATHER_FORECAST_DAYS * WEATHER_HOURS_PER_DAY)
-
-// przycisk "Pogoda" w naglowku ekranu listy notatek (miedzy tytulem a przyciskiem Reset)
-#define WEATHER_BTN_X 195
-#define WEATHER_BTN_Y 0
-#define WEATHER_BTN_W 60
-#define WEATHER_BTN_H 32
 
 // przycisk "Odswiez" na ekranie pogody (ta sama pozycja co przycisk "Rysunek" na ekranie
 // szczegolow notatki - ekrany sie nie nakladaja, wiec bezpiecznie recyklingujemy geometrie)

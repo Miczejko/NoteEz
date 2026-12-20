@@ -21,11 +21,6 @@ void drawTopButtons() {
   display.setTextSize(1);
   display.setCursor(REFRESH_BTN_X + 10, REFRESH_BTN_Y + 12);
   display.print("Odswiez");
-
-  display.fillRoundRect(TIMER_BTN_X + 4, TIMER_BTN_Y + 2, TIMER_BTN_W - 8, TIMER_BTN_H - 4, 6, COLOR_PRIMARY);
-  display.setTextColor(COLOR_ON_ACCENT);
-  display.setCursor(TIMER_BTN_X + 12, TIMER_BTN_Y + 12);
-  display.print("Timer");
 }
 
 // przycisk resetu WiFi/parowania - malutki, w lewym dolnym rogu (patrz komentarz przy

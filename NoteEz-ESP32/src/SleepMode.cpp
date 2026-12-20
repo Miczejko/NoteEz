@@ -7,7 +7,7 @@
 #include "../Config.h"
 #include "State.h"
 #include "UiHelpers.h"
-#include "screens/NotesScreen.h"
+#include "screens/HomeScreen.h"
 
 // Light sleep budzi sie z DOWOLNEGO GPIO (gpio_wakeup_enable), bez ograniczenia do domeny
 // LP-IO i bez niskopoziomowych zaleznosci ktore w deep sleep mogly nie byc poprawnie
@@ -70,7 +70,7 @@ void enterLightSleepTest() {
   WiFi.begin(); // wraca do ostatnio zapamietanej sieci (dane trzyma WiFiManager/NVS)
 
   lastActivityMillis = millis();
-  renderNotesList();
+  renderHome();
 }
 
 // Deep sleep resetuje cala pamiec RAM - po wybudzeniu kod zaczyna sie od nowa od setup(),

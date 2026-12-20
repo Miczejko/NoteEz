@@ -6,9 +6,6 @@
 // w przod, przelaczane strzalkami </> na gorze ekranu. Dane rysowane jako dwa wykresy
 // (temperatura - linia, opady - slupki) dla 13-godzinnego okna przesuwanego dolnymi przyciskami.
 
-// rysuje przycisk "Pogoda" w naglowku ekranu listy notatek
-void drawWeatherButton();
-
 // pobiera prognoze z API i renderuje ekran (pokazuje "Pobieranie..." w trakcie)
 void fetchWeather();
 
