@@ -159,7 +159,9 @@ void loop() {
     // Usypianie zablokowane, gdy minutnik aktywnie odlicza, oraz po alarmie az do kliknięcia
     // "OK" (TIMER_DONE) - inaczej ekran zgaslby zaraz po melodii, zanim ktokolwiek go zobaczy.
     bool timerBlocksSleep = (timerPhase == TIMER_RUNNING || timerPhase == TIMER_DONE);
-    if (millis() - lastActivityMillis > IDLE_SLEEP_MS && !timerBlocksSleep) {
+    // ekran klimatu sluzy do patrzenia bez dotykania, wiec tam usypiamy pozniej
+    unsigned long idleLimit = (currentScreen == SCREEN_CLIMATE) ? CLIMATE_IDLE_SLEEP_MS : IDLE_SLEEP_MS;
+    if (millis() - lastActivityMillis > idleLimit && !timerBlocksSleep) {
       enterDeepSleep();
     }
     delay(20);

@@ -141,7 +141,8 @@
 #define HOME_ROWS 2
 
 // ---- ekran temperatury (ClimateScreen) ----
-#define CLIMATE_REFRESH_MS 5000 // co ile odczytujemy SHT40 i przerysowujemy wartosci
+#define CLIMATE_REFRESH_MS 1000 // co ile odczytujemy SHT40 i przerysowujemy wartosci
+#define CLIMATE_IDLE_SLEEP_MS 300000 // na ekranie klimatu usypiamy dopiero po 5 min (zamiast IDLE_SLEEP_MS)
 
 #define MAX_NOTES 20
 
@@ -218,8 +219,9 @@
 #define TIMER_DEFAULT_MINUTES 5
 
 // przyciski -/+ do wyboru liczby minut (ekran ustawiania timera)
-#define TIMER_SETUP_MINUS_X 50
-#define TIMER_SETUP_PLUS_X 220
+// "NN min" w rozmiarze 4 ma do 144 px (x 88..232) - przyciski odsuniete, zeby zostal odstep ~18 px
+#define TIMER_SETUP_MINUS_X 20
+#define TIMER_SETUP_PLUS_X 250
 #define TIMER_SETUP_ADJ_Y 90
 #define TIMER_SETUP_ADJ_W 50
 #define TIMER_SETUP_ADJ_H 50
