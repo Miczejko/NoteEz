@@ -9,6 +9,7 @@
 #include "src/State.h"
 #include "src/UiHelpers.h"
 #include "src/network/WifiPairing.h"
+#include "src/network/ClimateUpload.h"
 #include "src/SleepMode.h"
 #include "src/screens/HomeScreen.h"
 #include "src/screens/ClimateScreen.h"
@@ -22,6 +23,7 @@
 #include "src/buzzer/Buzzer.h"
 
 void setup() {
+  climateClockInit(); // przed czymkolwiek innym - czas RTC z poczatku pobudki (ClimateUpload.h)
   Serial.begin(115200);
   delay(200); // czas dla monitora Serial, zeby zdazyl sie podlaczyc po restarcie z deep sleep
 
@@ -31,6 +33,12 @@ void setup() {
   Serial.printf("[boot] przyczyna wybudzenia: %d\n", (int)wakeupCause);
   // Diagnostyka restartow: 15 (ESP_RST_BROWNOUT) = spadek napiecia zasilania
   Serial.printf("[boot] przyczyna resetu: %d (1=power-on, 3=SW, 4=panic, 15=brownout)\n", (int)esp_reset_reason());
+
+  // Pobudka z timera = tylko pomiar temperatury (+ ewentualna wysylka) w tle i z powrotem spac.
+  // Celowo PRZED zwolnieniem gpio_hold podswietlenia i inicjalizacja ekranu - ekran zostaje zgaszony.
+  if (wakeupCause == ESP_SLEEP_WAKEUP_TIMER) {
+    climateTimerWake(); // nie wraca
+  }
 
   initBuzzer();
   if (wakeupCause == ESP_SLEEP_WAKEUP_GPIO) {
@@ -145,6 +153,8 @@ void loop() {
   // temperatura na panelu/ekranie klimatu co CLIMATE_REFRESH_MS (rysuje tylko liczby)
   homeTick();
   climateTick();
+  // okresowy pomiar + wysylka do API rowniez wtedy, gdy urzadzenie jest wybudzone
+  climateUploadTick();
 
   if (!touched) {
     resetTouchStart = 0;

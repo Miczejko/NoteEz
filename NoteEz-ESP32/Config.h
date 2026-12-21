@@ -142,7 +142,16 @@
 
 // ---- ekran temperatury (ClimateScreen) ----
 #define CLIMATE_REFRESH_MS 1000 // co ile odczytujemy SHT40 i przerysowujemy wartosci
-#define CLIMATE_IDLE_SLEEP_MS 300000 // na ekranie klimatu usypiamy dopiero po 5 min (zamiast IDLE_SLEEP_MS)
+#define CLIMATE_IDLE_SLEEP_MS 300000
+
+// ---- wysylka pomiarow do API (ClimateUpload) ----
+// pomiar co 10 min (bez WiFi, ulamek sekundy), wysylka paczki 6 pomiarow = co godzine
+#define CLIMATE_SAMPLE_INTERVAL_S 600
+#define CLIMATE_SAMPLES_PER_UPLOAD 6
+#define CLIMATE_BUFFER_MAX 48                 // bufor w pamieci RTC; gdy pelny - wypada najstarszy pomiar
+#define CLIMATE_WIFI_CONNECT_TIMEOUT_MS 8000  // pobudka z timera: dluzej nie czekamy na WiFi (lacznie)
+#define CLIMATE_WIFI_FAST_TIMEOUT_MS 2500     // limit szybkiego laczenia (kanal+BSSID), potem pelne laczenie
+#define CLIMATE_UPLOAD_TIMEOUT_MS 6000 // na ekranie klimatu usypiamy dopiero po 5 min (zamiast IDLE_SLEEP_MS)
 
 #define MAX_NOTES 20
 

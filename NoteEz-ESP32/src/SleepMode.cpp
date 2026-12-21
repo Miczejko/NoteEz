@@ -8,6 +8,7 @@
 #include "State.h"
 #include "UiHelpers.h"
 #include "screens/HomeScreen.h"
+#include "network/ClimateUpload.h"
 
 // Light sleep budzi sie z DOWOLNEGO GPIO (gpio_wakeup_enable), bez ograniczenia do domeny
 // LP-IO i bez niskopoziomowych zaleznosci ktore w deep sleep mogly nie byc poprawnie
@@ -76,11 +77,12 @@ void enterLightSleepTest() {
 // Deep sleep resetuje cala pamiec RAM - po wybudzeniu kod zaczyna sie od nowa od setup(),
 // ktory i tak od razu laczy sie z zapisanym WiFi i odswieza liste notatek, wiec efekt dla
 // uzytkownika jest taki, jakby urzadzenie po prostu "obudzilo sie" na ekranie listy.
-void enterDeepSleep() {
-  showMessage("Usypianie...", "Dotknij ekranu, aby wybudzic", COLOR_TEXT_MUTED);
-  delay(300);
-
-  display.sleep(); // usypia sam panel (ST7789 SLPIN)
+void enterDeepSleep(bool quiet) {
+  if (!quiet) {
+    showMessage("Usypianie...", "Dotknij ekranu, aby wybudzic", COLOR_TEXT_MUTED);
+    delay(300);
+    display.sleep(); // usypia sam panel (ST7789 SLPIN)
+  }
 
   // Gasimy podswietlenie i "zatrzaskujemy" ten stan na czas snu (gpio_hold) - bez tego
   // pad wraca do stanu domyslnego po wejsciu w deep sleep i podswietlenie zapala sie z powrotem.
@@ -121,6 +123,11 @@ void enterDeepSleep() {
 
   esp_err_t wakeErr = esp_deep_sleep_enable_gpio_wakeup(1ULL << TIRQ_PIN, ESP_GPIO_WAKEUP_GPIO_LOW);
   Serial.printf("[sleep] esp_deep_sleep_enable_gpio_wakeup zwrocilo: %d (0 = ESP_OK)\n", (int)wakeErr);
+
+  // druga przyczyna pobudki: timer na nastepny pomiar temperatury (patrz ClimateUpload.h)
+  uint32_t wakeInS = climateSecondsUntilNextSample();
+  esp_sleep_enable_timer_wakeup((uint64_t)wakeInS * 1000000ULL);
+  Serial.printf("[sleep] pobudka z timera za %lu s\n", (unsigned long)wakeInS);
   Serial.flush();
 
   // Aktywne polaczenie WiFi STA tuz przed wejsciem w sleep potrafi destabilizowac sam moment

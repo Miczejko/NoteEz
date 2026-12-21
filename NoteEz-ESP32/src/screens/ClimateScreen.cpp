@@ -6,6 +6,7 @@
 #include "../UiHelpers.h"
 #include "../sensors/ClimateSensor.h"
 #include "../battery/Battery.h"
+#include "../network/ClimateUpload.h"
 
 // uklad: dwie karty obok siebie (temperatura | wilgotnosc), pod nimi pasek z min/max
 static const int CARD_Y = 44;
@@ -15,6 +16,7 @@ static const int CARD_MARGIN = 8;
 static const int VALUE_Y = CARD_Y + 40;  // gorna krawedz duzych cyfr (rozmiar 4 = 32 px)
 static const int HINT_Y = CARD_Y + 92;   // opis pod liczba ("komfortowo" itp.)
 static const int STATS_Y = CARD_Y + CARD_H + 12;
+static const int DIAG_Y = 206;    // diagnostyka ostatniej wysylki do API
 static const int FOOTER_Y = 222;
 
 static unsigned long lastClimateRefresh = 0;
@@ -84,6 +86,29 @@ static void drawValues() {
     snprintf(buf, sizeof(buf), "%3.0f / %3.0f %%", minHum, maxHum);
     printCentered(cardX(1) + w / 2, STATS_Y + 14, 1, COLOR_TEXT, COLOR_BG, buf);
   }
+
+  // diagnostyka ostatniej wysylki: kod HTTP, jak dlugo i jak laczylo WiFi, ile minut temu.
+  // Stala szerokosc (padding do 52 znakow = 312 px), zeby nadpisac poprzedni napis bez czyszczenia.
+  // "fallback" = szybkie laczenie (kanal+BSSID) nieudane, potem pelne; "z UI" = WiFi juz bylo polaczone.
+  char diag[64];
+  ClimateUploadDiag d;
+  if (climateLastUploadInfo(d)) {
+    const char* mode = d.wifiMode == WIFI_DIAG_FAST ? "szybko"
+                     : d.wifiMode == WIFI_DIAG_FALLBACK ? "fallback"
+                     : d.wifiMode == WIFI_DIAG_FULL ? "pelne"
+                     : "z UI";
+    if (d.wifiMode == WIFI_DIAG_ALREADY) {
+      snprintf(diag, sizeof(diag), "API: HTTP %d, %s, %lu min temu", d.httpStatus, mode, (unsigned long)(d.secondsAgo / 60));
+    } else {
+      snprintf(diag, sizeof(diag), "API: HTTP %d, WiFi %.1fs %s, %lu min temu", d.httpStatus, d.wifiMs / 1000.0f, mode, (unsigned long)(d.secondsAgo / 60));
+    }
+  } else {
+    snprintf(diag, sizeof(diag), "API: brak wysylki z timera od resetu");
+  }
+  display.setTextSize(1);
+  display.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+  display.setCursor(8, DIAG_Y);
+  display.printf("%-52s", diag);
 
   snprintf(buf, sizeof(buf), "Bateria %3d%%", batteryPercent);
   display.setTextSize(1);

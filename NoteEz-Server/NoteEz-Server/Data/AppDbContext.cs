@@ -26,9 +26,20 @@ namespace NoteEz_Server.Data
         public DbSet<BudgetCategory> BudgetCategories { get; set; }
         public DbSet<BudgetEntry> BudgetEntries { get; set; }
         public DbSet<RecurringBudgetEntry> RecurringBudgetEntries { get; set; }
+        public DbSet<ClimateReading> ClimateReadings { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            // pomiary znikaja razem z urzadzeniem (np. przy usuwaniu konta); revoke ich nie rusza
+            modelBuilder.Entity<ClimateReading>()
+                .HasOne(c => c.Device)
+                .WithMany()
+                .HasForeignKey(c => c.DeviceId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<ClimateReading>()
+                .HasIndex(c => new { c.DeviceId, c.MeasuredAt });
+
             modelBuilder.Entity<Note>()
                 .HasMany(n => n.Drawings)
                 .WithOne(i => i.Note)

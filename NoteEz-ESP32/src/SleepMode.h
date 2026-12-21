@@ -8,4 +8,7 @@
 void enterLightSleepTest();
 
 // ---- usypia urzadzenie po minucie bezczynnosci; budzi je dotkniecie ekranu (T_IRQ na GPIO3) ----
-void enterDeepSleep();
+// quiet = true: pobudka z timera (pomiar w tle) - bez komunikatu na ekranie, wyswietlacz
+// nie byl inicjalizowany, a podswietlenie dalej jest "zatrzasniete" na LOW z poprzedniego snu.
+// Oprocz dotyku budzi tez timer na nastepny pomiar temperatury (ClimateUpload).
+void enterDeepSleep(bool quiet = false);
