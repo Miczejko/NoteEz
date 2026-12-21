@@ -48,13 +48,59 @@ namespace NoteEz_Server.Services
                 UserId = req.GroupId is null ? userId : null,
                 Name = req.Name,
                 Icon = req.Icon ?? "tag",
-                Color = req.Color ?? "#79c7c5"
+                // "" = brak jawnego koloru - frontend policzy go z hasha ID kategorii.
+                Color = req.Color ?? ""
             };
 
             _db.BudgetCategories.Add(category);
             await _db.SaveChangesAsync();
 
             return new BudgetCategoryDto(category.Id, category.Name, category.Icon, category.Color);
+        }
+
+        public async Task<BudgetCategoryDto> UpdateCategoryAsync(Guid userId, Guid categoryId, UpdateBudgetCategoryRequest req)
+        {
+            var category = await _db.BudgetCategories.FirstOrDefaultAsync(c => c.Id == categoryId)
+                ?? throw new KeyNotFoundException("Kategoria nie znaleziona.");
+
+            await EnsureCategoryEditableAsync(userId, category);
+
+            category.Name = req.Name;
+            category.Icon = req.Icon ?? category.Icon;
+            category.Color = req.Color ?? category.Color;
+
+            await _db.SaveChangesAsync();
+
+            return new BudgetCategoryDto(category.Id, category.Name, category.Icon, category.Color);
+        }
+
+        public async Task DeleteCategoryAsync(Guid userId, Guid categoryId)
+        {
+            var category = await _db.BudgetCategories.FirstOrDefaultAsync(c => c.Id == categoryId)
+                ?? throw new KeyNotFoundException("Kategoria nie znaleziona.");
+
+            await EnsureCategoryEditableAsync(userId, category);
+
+            var inUse = await _db.BudgetEntries.AnyAsync(e => e.CategoryId == categoryId)
+                || await _db.RecurringBudgetEntries.AnyAsync(e => e.CategoryId == categoryId);
+            if (inUse)
+                throw new InvalidOperationException("Nie można usunąć kategorii, która ma przypisane wpisy.");
+
+            _db.BudgetCategories.Remove(category);
+            await _db.SaveChangesAsync();
+        }
+
+        // Kategorie grupowe moze edytowac kazdy czlonek grupy; osobiste - tylko wlasciciel.
+        private async Task EnsureCategoryEditableAsync(Guid userId, BudgetCategory category)
+        {
+            if (category.GroupId is null)
+            {
+                if (category.UserId != userId)
+                    throw new UnauthorizedAccessException("To kategoria innego użytkownika.");
+                return;
+            }
+
+            await EnsureAccessAsync(userId, category.GroupId);
         }
 
         public async Task<List<BudgetEntryDto>> GetEntriesAsync(
@@ -274,20 +320,48 @@ namespace NoteEz_Server.Services
             return ToRecurringDto(recurring);
         }
 
+        public async Task<RecurringBudgetEntryDto> UpdateRecurringAsync(Guid userId, Guid recurringId, UpdateRecurringBudgetEntryRequest req)
+        {
+            var recurring = await _db.RecurringBudgetEntries.FirstOrDefaultAsync(e => e.Id == recurringId)
+                ?? throw new KeyNotFoundException("Cykliczny wpis nie znaleziony.");
+
+            await EnsureRecurringEditableAsync(userId, recurring);
+            await EnsureCategoryBelongsAsync(req.CategoryId, recurring.GroupId);
+
+            recurring.CategoryId = req.CategoryId;
+            recurring.Type = req.Type;
+            recurring.Amount = req.Amount;
+            recurring.Currency = req.Currency ?? recurring.Currency;
+            recurring.Description = req.Description;
+            recurring.Frequency = req.Frequency;
+            recurring.NextDueDate = req.NextDueDate;
+            recurring.IsActive = req.IsActive;
+
+            await _db.SaveChangesAsync();
+
+            await _db.Entry(recurring).Reference(e => e.Category).LoadAsync();
+            return ToRecurringDto(recurring);
+        }
+
+        // Cykliczne wpisy grupowe moze edytowac kazdy czlonek grupy; osobiste - tylko autor.
+        private async Task EnsureRecurringEditableAsync(Guid userId, RecurringBudgetEntry recurring)
+        {
+            if (recurring.GroupId is null)
+            {
+                if (recurring.CreatedByUserId != userId)
+                    throw new UnauthorizedAccessException("To wpis innego użytkownika.");
+                return;
+            }
+
+            await EnsureAccessAsync(userId, recurring.GroupId);
+        }
+
         public async Task DeleteRecurringAsync(Guid userId, Guid recurringId)
         {
             var recurring = await _db.RecurringBudgetEntries.FirstOrDefaultAsync(e => e.Id == recurringId)
                 ?? throw new KeyNotFoundException("Cykliczny wpis nie znaleziony.");
 
-            if (recurring.GroupId is null)
-            {
-                if (recurring.CreatedByUserId != userId)
-                    throw new UnauthorizedAccessException("To wpis innego użytkownika.");
-            }
-            else
-            {
-                await EnsureAccessAsync(userId, recurring.GroupId);
-            }
+            await EnsureRecurringEditableAsync(userId, recurring);
 
             _db.RecurringBudgetEntries.Remove(recurring);
             await _db.SaveChangesAsync();

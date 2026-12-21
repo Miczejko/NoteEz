@@ -28,6 +28,18 @@ export const useBudgetStore = defineStore('budget', () => {
     return data
   }
 
+  async function updateCategory(categoryId, { name, icon, color }) {
+    const { data } = await api.put(`/budget/categories/${categoryId}`, { name, icon, color })
+    const idx = categories.value.findIndex((c) => c.id === categoryId)
+    if (idx !== -1) categories.value[idx] = data
+    return data
+  }
+
+  async function deleteCategory(categoryId) {
+    await api.delete(`/budget/categories/${categoryId}`)
+    categories.value = categories.value.filter((c) => c.id !== categoryId)
+  }
+
   async function fetchEntries(groupId, { from, to, createdByUserId } = {}) {
     loading.value = true
     error.value = null
@@ -113,6 +125,22 @@ export const useBudgetStore = defineStore('budget', () => {
     return data
   }
 
+  async function updateRecurring(recurringId, { categoryId, type, amount, currency, description, frequency, nextDueDate, isActive }) {
+    const { data } = await api.put(`/budget/recurring/${recurringId}`, {
+      categoryId,
+      type,
+      amount,
+      currency,
+      description,
+      frequency,
+      nextDueDate,
+      isActive,
+    })
+    const idx = recurring.value.findIndex((r) => r.id === recurringId)
+    if (idx !== -1) recurring.value[idx] = data
+    return data
+  }
+
   async function deleteRecurring(recurringId) {
     await api.delete(`/budget/recurring/${recurringId}`)
     recurring.value = recurring.value.filter((r) => r.id !== recurringId)
@@ -157,6 +185,8 @@ export const useBudgetStore = defineStore('budget', () => {
     error,
     fetchCategories,
     createCategory,
+    updateCategory,
+    deleteCategory,
     fetchEntries,
     createEntry,
     updateEntry,
@@ -165,6 +195,7 @@ export const useBudgetStore = defineStore('budget', () => {
     fetchRecurring,
     fetchDueSoon,
     createRecurring,
+    updateRecurring,
     deleteRecurring,
     confirmRecurring,
     scanReceipt,
