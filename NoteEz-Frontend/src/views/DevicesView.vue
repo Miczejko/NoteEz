@@ -1,8 +1,9 @@
 <script setup>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useDevicesStore } from '../stores/devices'
 import AppLayout from '../components/AppLayout.vue'
 import ToolbarIcon from '../components/ToolbarIcon.vue'
+import ClimateChart from '../components/ClimateChart.vue'
 
 const devicesStore = useDevicesStore()
 
@@ -10,17 +11,95 @@ const pairingLoading = ref(false)
 const revokingId = ref(null)
 const now = ref(Date.now())
 let clock = null
+let climatePoll = null
 
-onMounted(() => {
-  devicesStore.fetchAll()
+// ---- odczyty temperatury/wilgotnosci ----
+const SELECTED_KEY = 'noteez.climateDeviceId'
+const CLIMATE_POLL_MS = 60 * 1000
+// urzadzenie wysyla paczke co godzine - dopiero po wyraznie dluzszej ciszy ostrzegamy
+const STALE_MS = 2 * 60 * 60 * 1000
+
+const selectedId = ref(localStorage.getItem(SELECTED_KEY))
+const showHistory = ref(false)
+const chart = ref(null)
+
+// aktywne urzadzenia najpierw; odwolane tylko jesli maja jakies pomiary (latestClimate to obiekt
+// dopiero po pobraniu i tylko gdy urzadzenie cos wyslalo) - inaczej kazde parowanie dokladaloby panel
+const climateDevices = computed(() =>
+  devicesStore.devices
+    .filter((d) => !d.revoked || devicesStore.latestClimate[d.id])
+    .sort((a, b) => Number(a.revoked) - Number(b.revoked)),
+)
+const selectedDevice = computed(() => climateDevices.value.find((d) => d.id === selectedId.value) || null)
+const selectedLatest = computed(() => (selectedId.value ? devicesStore.latestClimate[selectedId.value] : undefined))
+
+watch(climateDevices, (list) => {
+  if (list.length && !list.some((d) => d.id === selectedId.value)) {
+    selectedId.value = list[0].id
+  }
+})
+watch(selectedId, (id) => {
+  if (id) localStorage.setItem(SELECTED_KEY, id)
+})
+
+async function refreshLatestClimate() {
+  await Promise.allSettled(devicesStore.devices.map((d) => devicesStore.fetchLatestClimate(d.id)))
+}
+
+onMounted(async () => {
   clock = setInterval(() => {
     now.value = Date.now()
   }, 1000)
+  climatePoll = setInterval(refreshLatestClimate, CLIMATE_POLL_MS)
+  try {
+    await devicesStore.fetchAll()
+    await refreshLatestClimate()
+  } catch {
+    // blad pokazuje devicesStore.error
+  }
 })
 
 onUnmounted(() => {
   clearInterval(clock)
+  clearInterval(climatePoll)
 })
+
+function timeAgo(dateStr) {
+  const sec = Math.max(0, Math.floor((now.value - new Date(dateStr).getTime()) / 1000))
+  if (sec < 60) return 'przed chwilą'
+  const min = Math.floor(sec / 60)
+  if (min < 60) return `${min} min temu`
+  const h = Math.floor(min / 60)
+  if (h < 24) return `${h} h temu`
+  return `${Math.floor(h / 24)} dni temu`
+}
+
+function isStale(reading) {
+  return reading && now.value - new Date(reading.measuredAt).getTime() > STALE_MS
+}
+
+function shortTemp(deviceId) {
+  const r = devicesStore.latestClimate[deviceId]
+  return r ? `${r.temperatureC.toFixed(1)}°C` : '—'
+}
+
+const deletingId = ref(null)
+
+async function handleDeletePermanently(device) {
+  const name = device.name || 'Bez nazwy'
+  if (!confirm(`Usunąć urządzenie „${name}” razem z całą historią pomiarów? Tej operacji nie można cofnąć.`)) return
+  deletingId.value = device.id
+  try {
+    await devicesStore.deletePermanently(device.id)
+  } finally {
+    deletingId.value = null
+  }
+}
+
+async function refreshSelected() {
+  await devicesStore.fetchLatestClimate(selectedId.value)
+  chart.value?.reload()
+}
 
 const secondsLeft = computed(() => {
   if (!devicesStore.pairing) return 0
@@ -90,6 +169,81 @@ async function handleRevoke(deviceId) {
         <button class="btn btn-ghost btn-sm" @click="devicesStore.clearPairing">Zamknij</button>
       </div>
 
+      <div v-if="climateDevices.length" class="devices-section">
+        <span class="section-title">Odczyty z czujnika</span>
+
+        <!-- wybor urzadzenia - tylko gdy jest wiecej niz jedno -->
+        <div v-if="climateDevices.length > 1" class="device-picker" role="tablist">
+          <button
+            v-for="device in climateDevices"
+            :key="device.id"
+            class="picker-item card"
+            :class="{ active: device.id === selectedId, revoked: device.revoked }"
+            role="tab"
+            :aria-selected="device.id === selectedId"
+            @click="selectedId = device.id"
+          >
+            <span class="picker-name">{{ device.name || 'Bez nazwy' }}</span>
+            <span class="picker-temp">{{ shortTemp(device.id) }}</span>
+          </button>
+        </div>
+
+        <div v-if="selectedDevice" class="climate-card card">
+          <div class="climate-head">
+            <div class="device-name-row">
+              <span class="device-name">{{ selectedDevice.name || 'Bez nazwy' }}</span>
+              <span v-if="selectedDevice.revoked" class="badge badge-revoked">Odwołane</span>
+            </div>
+            <div class="climate-actions">
+              <button
+                v-if="selectedDevice.revoked"
+                class="btn btn-danger btn-sm"
+                :disabled="deletingId === selectedDevice.id"
+                @click="handleDeletePermanently(selectedDevice)"
+              >
+                {{ deletingId === selectedDevice.id ? 'Usuwanie…' : 'Usuń z historią' }}
+              </button>
+              <button v-else class="btn btn-ghost btn-sm" title="Odśwież" @click="refreshSelected">Odśwież</button>
+            </div>
+          </div>
+
+          <div v-if="selectedLatest === undefined" class="state-msg">Ładowanie odczytu…</div>
+          <div v-else-if="selectedLatest === null" class="climate-empty">
+            To urządzenie nie wysłało jeszcze żadnego pomiaru. ESP32 wysyła paczkę pomiarów co godzinę.
+          </div>
+          <template v-else>
+            <div class="climate-values">
+              <div class="climate-value">
+                <span class="value-label">Temperatura</span>
+                <span class="value-big temp">{{ selectedLatest.temperatureC.toFixed(1) }}<small>°C</small></span>
+              </div>
+              <div class="climate-value">
+                <span class="value-label">Wilgotność</span>
+                <span class="value-big hum">{{ selectedLatest.humidityPct.toFixed(0) }}<small>%</small></span>
+              </div>
+              <div v-if="selectedLatest.batteryPercent != null" class="climate-value">
+                <span class="value-label">Bateria</span>
+                <span class="value-big battery">{{ selectedLatest.batteryPercent }}<small>%</small></span>
+              </div>
+            </div>
+            <div class="climate-meta" :class="{ stale: isStale(selectedLatest) }">
+              Pomiar {{ timeAgo(selectedLatest.measuredAt) }} ({{ formatDate(selectedLatest.measuredAt) }})
+              <span v-if="isStale(selectedLatest)"> · brak nowych danych - sprawdź zasilanie i WiFi urządzenia</span>
+            </div>
+          </template>
+
+          <button
+            class="btn btn-outline btn-sm history-toggle"
+            :aria-expanded="showHistory"
+            @click="showHistory = !showHistory"
+          >
+            <span class="chevron" :class="{ open: showHistory }"><ToolbarIcon name="chevron-down" /></span>
+            {{ showHistory ? 'Ukryj historię' : 'Pokaż historię' }}
+          </button>
+          <ClimateChart v-if="showHistory" ref="chart" :device-id="selectedDevice.id" />
+        </div>
+      </div>
+
       <div class="devices-section">
         <span class="section-title">Sparowane urządzenia</span>
 
@@ -125,6 +279,14 @@ async function handleRevoke(deviceId) {
               @click="handleRevoke(device.id)"
             >
               {{ revokingId === device.id ? 'Odwoływanie…' : 'Odwołaj' }}
+            </button>
+            <button
+              v-else
+              class="btn btn-ghost btn-sm"
+              :disabled="deletingId === device.id"
+              @click="handleDeletePermanently(device)"
+            >
+              {{ deletingId === device.id ? 'Usuwanie…' : 'Usuń' }}
             </button>
           </div>
         </div>
@@ -197,6 +359,139 @@ async function handleRevoke(deviceId) {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+.device-picker {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.picker-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+  padding: 0.625rem 1rem;
+  min-width: 8rem;
+  cursor: pointer;
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+}
+
+.picker-item.active {
+  border-color: var(--color-primary);
+}
+
+.picker-item.revoked {
+  opacity: 0.6;
+}
+
+.picker-name {
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.picker-temp {
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.climate-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  min-width: 0;
+}
+
+.climate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.climate-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.climate-empty {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.climate-values {
+  display: flex;
+  gap: 2rem;
+  flex-wrap: wrap;
+}
+
+.climate-value {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.value-label {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.value-big {
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.value-big small {
+  font-size: 1rem;
+  font-weight: 500;
+  margin-left: 0.125rem;
+  color: var(--color-text-muted);
+}
+
+.value-big.temp {
+  color: var(--color-primary);
+}
+
+.value-big.hum {
+  color: var(--color-accent-mint);
+}
+
+.value-big.battery {
+  color: var(--color-text);
+}
+
+.climate-meta {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.climate-meta.stale {
+  color: var(--color-danger);
+}
+
+.history-toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.chevron {
+  display: inline-flex;
+  transition: transform 0.15s ease;
+}
+
+.chevron.open {
+  transform: rotate(180deg);
 }
 
 .devices-list {
@@ -294,6 +589,14 @@ async function handleRevoke(deviceId) {
   }
 
   .pairing-code {
+    font-size: 1.75rem;
+  }
+
+  .climate-values {
+    gap: 1.25rem;
+  }
+
+  .value-big {
     font-size: 1.75rem;
   }
 
