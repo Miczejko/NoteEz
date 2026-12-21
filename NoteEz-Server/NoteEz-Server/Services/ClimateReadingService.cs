@@ -8,7 +8,7 @@ namespace NoteEz_Server.Services
     {
         public const int MaxReadingsPerRequest = 100;
         public const int MaxAgeSeconds = 7 * 24 * 3600;   // starsze pomiary z bufora urzadzenia odrzucamy
-        public const int RetentionDays = 7;              // pomiary starsze niz to sa usuwane przy zapisie
+        public const int RetentionDays = 14;             // pomiary starsze niz to sa usuwane przy zapisie (= MaxHistoryDays)
         public const int MaxHistoryDays = 14;             // maksymalny zakres jednego zapytania o historie
 
         private readonly AppDbContext _db;

@@ -71,6 +71,24 @@ namespace NoteEz_Server.Services
             return true;
         }
 
+        public enum DeleteDeviceResult { Deleted, NotFound, NotRevoked }
+
+        // Trwale usuwa odwolane urzadzenie razem z historia pomiarow. Kazde parowanie tworzy nowe
+        // urzadzenie, wiec bez tego lista (i panel odczytow) rosnie o stare, odwolane wpisy.
+        // Aktywnego urzadzenia nie usuwamy - najpierw trzeba je odwolac.
+        public async Task<DeleteDeviceResult> DeleteRevokedAsync(Guid userId, Guid deviceId)
+        {
+            var device = await _db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId && d.UserId == userId);
+            if (device is null) return DeleteDeviceResult.NotFound;
+            if (!device.Revoked) return DeleteDeviceResult.NotRevoked;
+
+            // jawnie (a nie tylko przez kaskade FK) - tak samo dziala tez na providerze InMemory w testach
+            _db.ClimateReadings.RemoveRange(_db.ClimateReadings.Where(c => c.DeviceId == deviceId));
+            _db.Devices.Remove(device);
+            await _db.SaveChangesAsync();
+            return DeleteDeviceResult.Deleted;
+        }
+
         private static string GenerateCode() =>
             RandomNumberGenerator.GetString("ABCDEFGHJKMNPQRSTUVWXYZ23456789", 8); // .NET 8+, bez mylących znaków
 

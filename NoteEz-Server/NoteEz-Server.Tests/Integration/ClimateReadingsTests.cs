@@ -155,6 +155,59 @@ namespace NoteEz_Server.Tests.Integration
             Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(client, otherJwt, $"/api/devices/{deviceId}/climate")).StatusCode);
         }
 
+        private static Task<HttpResponseMessage> SendAsync(HttpClient client, string jwt, HttpMethod method, string url)
+        {
+            var request = new HttpRequestMessage(method, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
+            return client.SendAsync(request);
+        }
+
+        [Fact]
+        public async Task DeletePermanently_ActiveDevice_Returns409()
+        {
+            using var factory = new CustomWebApplicationFactory();
+            var client = CreateClient(factory);
+            var jwt = await RegisterAndLoginAsync(client);
+            var (_, deviceId) = await PairDeviceAsync(client, jwt);
+
+            var response = await SendAsync(client, jwt, HttpMethod.Delete, $"/api/devices/{deviceId}/permanent");
+
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        }
+
+        [Fact]
+        public async Task DeletePermanently_RevokedDevice_RemovesDeviceAndHistory()
+        {
+            using var factory = new CustomWebApplicationFactory();
+            var client = CreateClient(factory);
+            var jwt = await RegisterAndLoginAsync(client);
+            var (apiKey, deviceId) = await PairDeviceAsync(client, jwt);
+            await PostReadingsAsync(client, apiKey, new { readings = new[] { new { ageSeconds = 0, temperatureC = 20.0, humidityPct = 40.0 } } });
+
+            (await SendAsync(client, jwt, HttpMethod.Delete, $"/api/devices/{deviceId}")).EnsureSuccessStatusCode(); // revoke
+            var delete = await SendAsync(client, jwt, HttpMethod.Delete, $"/api/devices/{deviceId}/permanent");
+            Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+
+            Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(client, jwt, $"/api/devices/{deviceId}/climate/latest")).StatusCode);
+            var devices = await (await GetAsync(client, jwt, "/api/devices")).Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(0, devices.GetArrayLength());
+        }
+
+        [Fact]
+        public async Task DeletePermanently_OtherUsersDevice_Returns404()
+        {
+            using var factory = new CustomWebApplicationFactory();
+            var client = CreateClient(factory);
+            var ownerJwt = await RegisterAndLoginAsync(client);
+            var (_, deviceId) = await PairDeviceAsync(client, ownerJwt);
+            (await SendAsync(client, ownerJwt, HttpMethod.Delete, $"/api/devices/{deviceId}")).EnsureSuccessStatusCode();
+
+            var otherJwt = await RegisterAndLoginAsync(client);
+            var response = await SendAsync(client, otherJwt, HttpMethod.Delete, $"/api/devices/{deviceId}/permanent");
+
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+
         [Fact]
         public async Task History_RangeTooLong_Returns400()
         {

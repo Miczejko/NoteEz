@@ -33,6 +33,18 @@ namespace NoteEz_Server.Controllers
         public async Task<IActionResult> Revoke(Guid deviceId)
             => await _pairing.RevokeAsync(UserId, deviceId) ? NoContent() : NotFound();
 
+        // Trwale usuwa ODWOLANE urzadzenie wraz z historia pomiarow (409 dla aktywnego).
+        [HttpDelete("{deviceId}/permanent")]
+        public async Task<IActionResult> DeletePermanently(Guid deviceId)
+        {
+            return await _pairing.DeleteRevokedAsync(UserId, deviceId) switch
+            {
+                DevicePairingService.DeleteDeviceResult.Deleted => NoContent(),
+                DevicePairingService.DeleteDeviceResult.NotRevoked => Conflict(new { message = "Najpierw odwołaj urządzenie." }),
+                _ => NotFound(),
+            };
+        }
+
         // Ostatni pomiar temperatury/wilgotnosci z urzadzenia; 204 gdy jeszcze nic nie wyslalo.
         [HttpGet("{deviceId}/climate/latest")]
         public async Task<IActionResult> GetLatestClimate(Guid deviceId)
