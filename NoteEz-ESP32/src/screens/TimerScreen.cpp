@@ -60,20 +60,25 @@ void adjustTimerMinutes(int delta) {
   renderTimerSetup();
 }
 
-static void drawCountdownFace(unsigned long remainingMs, bool paused) {
-  drawTimerHeader(paused ? "TIMER (pauza)" : "TIMER");
-
+// rysuje same cyfry MM:SS z tlem (setTextColor(fg, bg)) - nadpisuje poprzednie w miejscu,
+// wiec co sekunde zmienia sie tylko ten fragment ekranu, bez fillScreen i bez migania
+static void drawCountdownDigits(unsigned long remainingMs, bool paused) {
   unsigned long remainingSec = (remainingMs + 999) / 1000;
   int mm = (int)(remainingSec / 60);
   int ss = (int)(remainingSec % 60);
   char buf[8];
   snprintf(buf, sizeof(buf), "%02d:%02d", mm, ss);
 
-  display.setTextColor(paused ? COLOR_TEXT_MUTED : COLOR_BRIGHT_TEXT);
+  display.setTextColor(paused ? COLOR_TEXT_MUTED : COLOR_BRIGHT_TEXT, COLOR_BG);
   display.setTextSize(6);
   int textW = 5 * 36; // "MM:SS" - 5 znakow
   display.setCursor((display.width() - textW) / 2, 80);
   display.print(buf);
+}
+
+static void drawCountdownFace(unsigned long remainingMs, bool paused) {
+  drawTimerHeader(paused ? "TIMER (pauza)" : "TIMER");
+  drawCountdownDigits(remainingMs, paused);
 
   display.setTextSize(2);
   if (paused) {
@@ -156,7 +161,9 @@ void timerTick() {
 
   int remainingSec = (int)((remainingMs + 999) / 1000);
   if (remainingSec != timerLastDisplayedSec) {
+    // caly ekran rysuja juz startTimer/resumeTimer/powrot z panelu - tu tylko cyfry
     timerLastDisplayedSec = remainingSec;
-    renderTimerRunning();
+    if (currentScreen != SCREEN_TIMER) return; // minutnik liczy w tle, gdy jestesmy na innym ekranie
+    drawCountdownDigits((unsigned long)remainingMs, false);
   }
 }

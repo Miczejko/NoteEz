@@ -53,18 +53,11 @@
 // ale po fabrycznym resecie/pierwszej konfiguracji urzadzenie od razu laczy sie z produkcja.
 #define DEFAULT_API_HOST "noteez.online"
 
-// przycisk "Odśwież" w lewym górnym rogu (ekran listy)
-#define REFRESH_BTN_X 0
+// przycisk "Odśwież" w prawym górnym rogu (ekran listy; po lewej jest "Wstecz" do panelu)
+#define REFRESH_BTN_X 260
 #define REFRESH_BTN_Y 0
 #define REFRESH_BTN_W 60
 #define REFRESH_BTN_H 32
-
-// przycisk "Timer" w prawym gornym rogu (ekran listy) - dawne miejsce przycisku "Reset",
-// ktory przeniesiony zostal w mniej eksponowane miejsce (patrz RESET_BTN_* nizej)
-#define TIMER_BTN_X 260
-#define TIMER_BTN_Y 0
-#define TIMER_BTN_W 60
-#define TIMER_BTN_H 32
 
 // przycisk "Wstecz" w lewym górnym rogu (ekran szczegółów notatki / timera)
 #define BACK_BTN_X 0
@@ -139,6 +132,27 @@
 #define DRAW_STATUS_Y (DRAW_AREA_Y + DRAW_AREA_H)
 #define DRAW_STATUS_H 12
 
+// ---- panel glowny (HomeScreen): siatka kafelkow 3x2 ----
+#define HOME_GRID_TOP 40
+#define HOME_GRID_MARGIN 8
+#define HOME_TILE_GAP 8
+#define HOME_TILE_H 74
+#define HOME_COLS 3
+#define HOME_ROWS 2
+
+// ---- ekran temperatury (ClimateScreen) ----
+#define CLIMATE_REFRESH_MS 1000 // co ile odczytujemy SHT40 i przerysowujemy wartosci
+#define CLIMATE_IDLE_SLEEP_MS 300000
+
+// ---- wysylka pomiarow do API (ClimateUpload) ----
+// pomiar co 10 min (bez WiFi, ulamek sekundy), wysylka paczki 6 pomiarow = co godzine
+#define CLIMATE_SAMPLE_INTERVAL_S 600
+#define CLIMATE_SAMPLES_PER_UPLOAD 6
+#define CLIMATE_BUFFER_MAX 48                 // bufor w pamieci RTC; gdy pelny - wypada najstarszy pomiar
+#define CLIMATE_WIFI_CONNECT_TIMEOUT_MS 8000  // pobudka z timera: dluzej nie czekamy na WiFi (lacznie)
+#define CLIMATE_WIFI_FAST_TIMEOUT_MS 2500     // limit szybkiego laczenia (kanal+BSSID), potem pelne laczenie
+#define CLIMATE_UPLOAD_TIMEOUT_MS 6000 // na ekranie klimatu usypiamy dopiero po 5 min (zamiast IDLE_SLEEP_MS)
+
 #define MAX_NOTES 20
 
 #define LIST_START_Y 54
@@ -171,12 +185,6 @@
 #define WEATHER_FORECAST_DAYS 4 // dzisiaj + 3 dni w przod
 #define WEATHER_HOURS_PER_DAY 24
 #define MAX_WEATHER_ENTRIES (WEATHER_FORECAST_DAYS * WEATHER_HOURS_PER_DAY)
-
-// przycisk "Pogoda" w naglowku ekranu listy notatek (miedzy tytulem a przyciskiem Reset)
-#define WEATHER_BTN_X 195
-#define WEATHER_BTN_Y 0
-#define WEATHER_BTN_W 60
-#define WEATHER_BTN_H 32
 
 // przycisk "Odswiez" na ekranie pogody (ta sama pozycja co przycisk "Rysunek" na ekranie
 // szczegolow notatki - ekrany sie nie nakladaja, wiec bezpiecznie recyklingujemy geometrie)
@@ -220,8 +228,9 @@
 #define TIMER_DEFAULT_MINUTES 5
 
 // przyciski -/+ do wyboru liczby minut (ekran ustawiania timera)
-#define TIMER_SETUP_MINUS_X 50
-#define TIMER_SETUP_PLUS_X 220
+// "NN min" w rozmiarze 4 ma do 144 px (x 88..232) - przyciski odsuniete, zeby zostal odstep ~18 px
+#define TIMER_SETUP_MINUS_X 20
+#define TIMER_SETUP_PLUS_X 250
 #define TIMER_SETUP_ADJ_Y 90
 #define TIMER_SETUP_ADJ_W 50
 #define TIMER_SETUP_ADJ_H 50

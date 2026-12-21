@@ -9,7 +9,10 @@
 #include "src/State.h"
 #include "src/UiHelpers.h"
 #include "src/network/WifiPairing.h"
+#include "src/network/ClimateUpload.h"
 #include "src/SleepMode.h"
+#include "src/screens/HomeScreen.h"
+#include "src/screens/ClimateScreen.h"
 #include "src/screens/NotesScreen.h"
 #include "src/screens/NoteDetailScreen.h"
 #include "src/screens/DrawingScreen.h"
@@ -20,6 +23,7 @@
 #include "src/buzzer/Buzzer.h"
 
 void setup() {
+  climateClockInit(); // przed czymkolwiek innym - czas RTC z poczatku pobudki (ClimateUpload.h)
   Serial.begin(115200);
   delay(200); // czas dla monitora Serial, zeby zdazyl sie podlaczyc po restarcie z deep sleep
 
@@ -29,6 +33,12 @@ void setup() {
   Serial.printf("[boot] przyczyna wybudzenia: %d\n", (int)wakeupCause);
   // Diagnostyka restartow: 15 (ESP_RST_BROWNOUT) = spadek napiecia zasilania
   Serial.printf("[boot] przyczyna resetu: %d (1=power-on, 3=SW, 4=panic, 15=brownout)\n", (int)esp_reset_reason());
+
+  // Pobudka z timera = tylko pomiar temperatury (+ ewentualna wysylka) w tle i z powrotem spac.
+  // Celowo PRZED zwolnieniem gpio_hold podswietlenia i inicjalizacja ekranu - ekran zostaje zgaszony.
+  if (wakeupCause == ESP_SLEEP_WAKEUP_TIMER) {
+    climateTimerWake(); // nie wraca
+  }
 
   initBuzzer();
   if (wakeupCause == ESP_SLEEP_WAKEUP_GPIO) {
@@ -123,7 +133,8 @@ void setup() {
     delay(3000);
   }
 
-  fetchNotesLite();
+  // start na panelu glownym - notatki pobierane dopiero po wejsciu w kafelek "Notatki"
+  renderHome();
 
   lastActivityMillis = millis(); // liczy sie tez czas od ostatniego uzycia przed usypianiem
 }
@@ -139,6 +150,11 @@ void loop() {
   // odswieza odliczanie minutnika raz na sekunde i wykrywa jego koniec - niezaleznie od dotyku,
   // wiec MM:SS na ekranie faktycznie leci do zera bez interakcji uzytkownika
   timerTick();
+  // temperatura na panelu/ekranie klimatu co CLIMATE_REFRESH_MS (rysuje tylko liczby)
+  homeTick();
+  climateTick();
+  // okresowy pomiar + wysylka do API rowniez wtedy, gdy urzadzenie jest wybudzone
+  climateUploadTick();
 
   if (!touched) {
     resetTouchStart = 0;
@@ -153,7 +169,9 @@ void loop() {
     // Usypianie zablokowane, gdy minutnik aktywnie odlicza, oraz po alarmie az do kliknięcia
     // "OK" (TIMER_DONE) - inaczej ekran zgaslby zaraz po melodii, zanim ktokolwiek go zobaczy.
     bool timerBlocksSleep = (timerPhase == TIMER_RUNNING || timerPhase == TIMER_DONE);
-    if (millis() - lastActivityMillis > IDLE_SLEEP_MS && !timerBlocksSleep) {
+    // ekran klimatu sluzy do patrzenia bez dotykania, wiec tam usypiamy pozniej
+    unsigned long idleLimit = (currentScreen == SCREEN_CLIMATE) ? CLIMATE_IDLE_SLEEP_MS : IDLE_SLEEP_MS;
+    if (millis() - lastActivityMillis > idleLimit && !timerBlocksSleep) {
       enterDeepSleep();
     }
     delay(20);
@@ -167,13 +185,7 @@ void loop() {
   bool freshTouch = touchReleased;
   touchReleased = false;
 
-  if (currentScreen == SCREEN_LIST) {
-    if (pointInRect(x, y, REFRESH_BTN_X, REFRESH_BTN_Y, REFRESH_BTN_W, REFRESH_BTN_H)) {
-      fetchNotesLite();
-      delay(300); // debounce
-      return;
-    }
-
+  if (currentScreen == SCREEN_HOME) {
     if (pointInRect(x, y, RESET_BTN_X, RESET_BTN_Y, RESET_BTN_W, RESET_BTN_H)) {
       if (resetTouchStart == 0) resetTouchStart = millis();
       if (millis() - resetTouchStart >= RESET_HOLD_MS) {
@@ -184,18 +196,38 @@ void loop() {
     }
     resetTouchStart = 0;
 
-    if (pointInRect(x, y, WEATHER_BTN_X, WEATHER_BTN_Y, WEATHER_BTN_W, WEATHER_BTN_H)) {
-      fetchWeather();
+    if (!freshTouch) return; // palec przeniesiony z poprzedniego ekranu nie otwiera kafelka
+
+    switch (homeTileAt(x, y)) {
+      case HOME_TILE_WEATHER: fetchWeather(); break;
+      case HOME_TILE_CLIMATE: renderClimateScreen(); break;
+      case HOME_TILE_TIMER:
+        // jesli minutnik juz odlicza/jest zapauzowany, wracamy do tego widoku zamiast resetowac
+        // go do ekranu wyboru minut
+        if (timerPhase == TIMER_RUNNING) renderTimerRunning();
+        else if (timerPhase == TIMER_PAUSED) renderTimerPaused();
+        else renderTimerSetup();
+        break;
+      case HOME_TILE_NOTES: fetchNotesLite(); break;
+      default: return;
+    }
+    delay(300); // debounce
+    return;
+  } else if (currentScreen == SCREEN_CLIMATE) {
+    if (pointInRect(x, y, BACK_BTN_X, BACK_BTN_Y, BACK_BTN_W, BACK_BTN_H)) {
+      renderHome();
+      delay(300); // debounce
+    }
+    return;
+  } else if (currentScreen == SCREEN_LIST) {
+    if (pointInRect(x, y, BACK_BTN_X, BACK_BTN_Y, BACK_BTN_W, BACK_BTN_H)) {
+      renderHome();
       delay(300); // debounce
       return;
     }
 
-    if (pointInRect(x, y, TIMER_BTN_X, TIMER_BTN_Y, TIMER_BTN_W, TIMER_BTN_H)) {
-      // jesli minutnik juz odlicza/jest zapauzowany, wracamy do tego widoku zamiast resetowac
-      // go do ekranu wyboru minut
-      if (timerPhase == TIMER_RUNNING) renderTimerRunning();
-      else if (timerPhase == TIMER_PAUSED) renderTimerPaused();
-      else renderTimerSetup();
+    if (pointInRect(x, y, REFRESH_BTN_X, REFRESH_BTN_Y, REFRESH_BTN_W, REFRESH_BTN_H)) {
+      fetchNotesLite();
       delay(300); // debounce
       return;
     }
@@ -254,7 +286,7 @@ void loop() {
     }
   } else if (currentScreen == SCREEN_WEATHER) {
     if (pointInRect(x, y, BACK_BTN_X, BACK_BTN_Y, BACK_BTN_W, BACK_BTN_H)) {
-      renderNotesList();
+      renderHome();
       delay(300); // debounce
       return;
     }
@@ -289,7 +321,7 @@ void loop() {
   } else if (currentScreen == SCREEN_TIMER) {
     if (timerPhase == TIMER_SETUP) {
       if (pointInRect(x, y, BACK_BTN_X, BACK_BTN_Y, BACK_BTN_W, BACK_BTN_H)) {
-        renderNotesList();
+        renderHome();
         delay(300); // debounce
         return;
       }

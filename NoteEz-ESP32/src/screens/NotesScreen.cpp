@@ -7,10 +7,7 @@
 #include "../../Config.h"
 #include "../State.h"
 #include "../UiHelpers.h"
-#include "../sensors/ClimateSensor.h"
-#include "WeatherScreen.h"
 #include "../buzzer/Buzzer.h"
-#include "../battery/Battery.h"
 
 int listRowsPerPage() {
   return (LIST_CONTENT_BOTTOM - LIST_START_Y) / LIST_ROW_HEIGHT;
@@ -37,25 +34,18 @@ void renderNotesList() {
   display.fillScreen(COLOR_BG);
   display.setTextColor(COLOR_BRIGHT_TEXT);
   display.setTextSize(2);
-  display.setCursor(70, 6);
-  display.println("NOTATNIK");
+  display.setCursor(112, 9);
+  display.println("NOTATKI");
+
+  // "Wstecz" -> panel glowny (HomeScreen)
+  display.fillRoundRect(BACK_BTN_X + 4, BACK_BTN_Y + 2, BACK_BTN_W - 8, BACK_BTN_H - 4, 6, COLOR_PRIMARY);
+  display.setTextColor(COLOR_ON_ACCENT);
+  display.setTextSize(1);
+  display.setCursor(BACK_BTN_X + 10, BACK_BTN_Y + 12);
+  display.print("< Wstecz");
 
   drawTopButtons();
-  drawWeatherButton();
-  drawResetButton();
   display.setTextSize(1);
-
-  // TEST: odczyt SHT40 + poziom baterii - do usuniecia/przeniesienia po sprawdzeniu
-  display.setTextColor(COLOR_TEXT_MUTED);
-  display.setCursor(70, 28);
-  if (sht4Ready && !isnan(currentTempC)) {
-    display.printf("%.1f C   %.0f %%", currentTempC, currentHumidityPct);
-  } else {
-    display.print("SHT40: brak danych");
-  }
-
-  display.setCursor(70, 40);
-  display.printf("Bateria: %d %% (%.2fV)", batteryPercent, batteryVoltage);
 
   if (apiKey.length() == 0) {
     display.setTextColor(COLOR_TEXT_MUTED);
@@ -114,8 +104,7 @@ void renderNotesList() {
 }
 
 void fetchNotesLite() {
-  readClimate();
-  readBattery();
+  showMessage("Pobieranie notatek...", "");
   notesCount = 0;
   listScrollRow = 0;
 

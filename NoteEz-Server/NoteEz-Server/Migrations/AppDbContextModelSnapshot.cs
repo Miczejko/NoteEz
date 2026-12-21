@@ -100,6 +100,42 @@ namespace NoteEz_Server.Migrations
                     b.ToTable("BudgetEntries");
                 });
 
+            modelBuilder.Entity("NoteEz_Server.Models.ClimateReading", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("BatteryPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<float?>("BatteryVoltage")
+                        .HasColumnType("real");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<float>("HumidityPct")
+                        .HasColumnType("real");
+
+                    b.Property<DateTime>("MeasuredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<float>("TemperatureC")
+                        .HasColumnType("real");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "MeasuredAt");
+
+                    b.ToTable("ClimateReadings");
+                });
+
             modelBuilder.Entity("NoteEz_Server.Models.Device", b =>
                 {
                     b.Property<Guid>("Id")
@@ -566,6 +602,17 @@ namespace NoteEz_Server.Migrations
                     b.Navigation("CreatedByUser");
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("NoteEz_Server.Models.ClimateReading", b =>
+                {
+                    b.HasOne("NoteEz_Server.Models.Device", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Device");
                 });
 
             modelBuilder.Entity("NoteEz_Server.Models.GroupInvite", b =>

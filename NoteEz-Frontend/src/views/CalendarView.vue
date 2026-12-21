@@ -156,6 +156,7 @@ onMounted(load)
         <h1>Kalendarz notatek</h1>
         <div class="page-header-actions">
           <router-link to="/notes" class="btn btn-outline"><ToolbarIcon name="list" /> Notatki</router-link>
+          <router-link to="/devices" class="btn btn-outline"><ToolbarIcon name="thermometer" /> Urządzenia</router-link>
           <button
             class="btn btn-outline btn-icon"
             :title="zoomed ? 'Widok miesiąca' : 'Widok kafelków'"

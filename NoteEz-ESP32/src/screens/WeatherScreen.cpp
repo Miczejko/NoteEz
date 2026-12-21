@@ -23,14 +23,6 @@ static int selectedDay = 0;
 static int windowStart = WEATHER_WINDOW_DEFAULT_START; // pierwsza godzina okna wykresow
 static bool weatherLoaded = false;
 
-void drawWeatherButton() {
-  display.fillRoundRect(WEATHER_BTN_X + 4, WEATHER_BTN_Y + 2, WEATHER_BTN_W - 8, WEATHER_BTN_H - 4, 6, COLOR_SECONDARY);
-  display.setTextColor(COLOR_ON_ACCENT);
-  display.setTextSize(1);
-  display.setCursor(WEATHER_BTN_X + 6, WEATHER_BTN_Y + 12);
-  display.print("Pogoda");
-}
-
 // ile wpisow godzinowych ma wybrany dzien (ostatni dzien moze byc niepelny)
 static int currentDayEntryCount() {
   int n = weatherCount - selectedDay * WEATHER_HOURS_PER_DAY;

@@ -101,6 +101,13 @@ defineProps({
       <rect x="3.5" y="4.5" width="13" height="12" rx="1.8" />
       <path d="M3.5 8.3h13M7 3v2.6M13 3v2.6" />
     </template>
+    <template v-else-if="name === 'chevron-down'">
+      <path d="M5 8l5 5 5-5" />
+    </template>
+    <template v-else-if="name === 'thermometer'">
+      <path d="M8.5 11.6V4.5a1.5 1.5 0 0 1 3 0v7.1a3 3 0 1 1-3 0Z" />
+      <path d="M10 8v5.2" />
+    </template>
     <template v-else-if="name === 'chevron-left'">
       <path d="M12 5 7 10l5 5" />
     </template>

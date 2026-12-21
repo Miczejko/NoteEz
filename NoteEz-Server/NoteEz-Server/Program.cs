@@ -91,6 +91,7 @@ builder.Services.AddCors(options =>
 builder.Services.AddScoped<NoteService>();
 builder.Services.AddScoped<NoteAudioService>();
 builder.Services.AddScoped<DevicePairingService>();
+builder.Services.AddScoped<ClimateReadingService>();
 builder.Services.AddHttpClient<EmailService>();
 builder.Services.AddScoped<GroupService>();
 builder.Services.AddScoped<NotificationService>();

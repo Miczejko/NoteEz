@@ -46,7 +46,34 @@ export const useDevicesStore = defineStore('devices', () => {
     }
   }
 
+  // trwale usuwa ODWOLANE urzadzenie razem z historia pomiarow (backend zwraca 409 dla aktywnego)
+  async function deletePermanently(deviceId) {
+    await api.delete(`/devices/${deviceId}/permanent`)
+    devices.value = devices.value.filter((d) => d.id !== deviceId)
+    const rest = { ...latestClimate.value }
+    delete rest[deviceId]
+    latestClimate.value = rest
+  }
+
+  // ---- odczyty temperatury/wilgotnosci z ESP32 (ClimateReadings) ----
+  const latestClimate = ref({}) // deviceId -> { measuredAt, temperatureC, humidityPct, ... } | null
+
+  async function fetchLatestClimate(deviceId) {
+    const res = await api.get(`/devices/${deviceId}/climate/latest`)
+    // 204 = urzadzenie jeszcze nic nie wyslalo
+    latestClimate.value = { ...latestClimate.value, [deviceId]: res.status === 204 ? null : res.data }
+    return latestClimate.value[deviceId]
+  }
+
+  async function fetchClimateHistory(deviceId, from, to) {
+    const { data } = await api.get(`/devices/${deviceId}/climate`, {
+      params: { from: from.toISOString(), to: to.toISOString() },
+    })
+    return data
+  }
+
   function $reset() {
+    latestClimate.value = {}
     devices.value = []
     pairing.value = null
     loading.value = false
@@ -62,6 +89,10 @@ export const useDevicesStore = defineStore('devices', () => {
     startPairing,
     clearPairing,
     revoke,
+    deletePermanently,
+    latestClimate,
+    fetchLatestClimate,
+    fetchClimateHistory,
     $reset,
   }
 })
