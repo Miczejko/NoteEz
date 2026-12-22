@@ -156,10 +156,6 @@ defineExpose({ reload: load })
           {{ r.label }}
         </button>
       </div>
-      <span v-if="hovered" class="hover-info">
-        {{ formatPointTime(hovered.t) }} · <strong>{{ hovered.temperatureC.toFixed(1) }}°C</strong> ·
-        <strong>{{ hovered.humidityPct.toFixed(0) }}%</strong>
-      </span>
     </div>
 
     <div ref="wrap" class="chart-wrap">
@@ -239,6 +235,13 @@ defineExpose({ reload: load })
             </template>
           </svg>
         </div>
+        <!-- Pod wykresami i ze stala wysokoscia: pojawienie sie napisu nie przesuwa wykresu pod palcem -->
+        <div class="hover-info" aria-live="polite">
+          <template v-if="hovered">
+            {{ formatPointTime(hovered.t) }} · <strong>{{ hovered.temperatureC.toFixed(1) }}°C</strong> ·
+            <strong>{{ hovered.humidityPct.toFixed(0) }}%</strong>
+          </template>
+        </div>
       </template>
     </div>
   </div>
@@ -266,6 +269,11 @@ defineExpose({ reload: load })
 }
 
 .hover-info {
+  min-height: 1.25rem;
+  line-height: 1.25rem;
+  margin-top: -0.5rem;
+  text-align: center;
+  white-space: nowrap;
   font-size: 0.8125rem;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;

@@ -547,6 +547,40 @@ function formatDate(dateStr) {
         </div>
       </div>
 
+      <div v-if="showAddForm" class="add-form card">
+        <p v-if="pendingRecurringId" class="recurring-hint">Zatwierdzasz cykliczny wpis - możesz poprawić dane przed dodaniem.</p>
+        <div class="form-row">
+          <select v-model="form.type" class="input-field">
+            <option value="Expense">Wydatek</option>
+            <option value="Income">Przychód</option>
+          </select>
+
+          <input
+            v-model="form.categoryName"
+            type="text"
+            list="budget-category-options"
+            class="input-field"
+            placeholder="Kategoria (wybierz lub wpisz nową)…"
+            maxlength="50"
+          />
+        </div>
+
+        <div class="form-row">
+          <input v-model="form.amount" type="number" min="0.01" step="0.01" class="input-field" placeholder="Kwota" />
+          <input v-model="form.date" type="date" class="input-field" />
+        </div>
+
+        <div class="form-row">
+          <input v-model="form.description" type="text" class="input-field" placeholder="Opis (opcjonalnie)" maxlength="500" />
+        </div>
+
+        <p v-if="formError" class="state-msg error-msg">{{ formError }}</p>
+
+        <button class="btn btn-accent" :disabled="submitting" @click="handleSubmit">
+          {{ submitting ? 'Dodawanie…' : 'Dodaj' }}
+        </button>
+      </div>
+
       <p v-if="scanError" class="state-msg error-msg">{{ scanError }}</p>
 
       <datalist id="budget-category-options">
@@ -674,40 +708,6 @@ function formatDate(dateStr) {
             <div class="category-bar-fill" :style="{ width: c.percent + '%', backgroundColor: c.color }"></div>
           </div>
         </div>
-      </div>
-
-      <div v-if="showAddForm" class="add-form card">
-        <p v-if="pendingRecurringId" class="recurring-hint">Zatwierdzasz cykliczny wpis - możesz poprawić dane przed dodaniem.</p>
-        <div class="form-row">
-          <select v-model="form.type" class="input-field">
-            <option value="Expense">Wydatek</option>
-            <option value="Income">Przychód</option>
-          </select>
-
-          <input
-            v-model="form.categoryName"
-            type="text"
-            list="budget-category-options"
-            class="input-field"
-            placeholder="Kategoria (wybierz lub wpisz nową)…"
-            maxlength="50"
-          />
-        </div>
-
-        <div class="form-row">
-          <input v-model="form.amount" type="number" min="0.01" step="0.01" class="input-field" placeholder="Kwota" />
-          <input v-model="form.date" type="date" class="input-field" />
-        </div>
-
-        <div class="form-row">
-          <input v-model="form.description" type="text" class="input-field" placeholder="Opis (opcjonalnie)" maxlength="500" />
-        </div>
-
-        <p v-if="formError" class="state-msg error-msg">{{ formError }}</p>
-
-        <button class="btn btn-accent" :disabled="submitting" @click="handleSubmit">
-          {{ submitting ? 'Dodawanie…' : 'Dodaj' }}
-        </button>
       </div>
 
       <div class="list-tabs">
